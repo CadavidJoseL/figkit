@@ -29,13 +29,21 @@ file_ext <- function(path) tolower(tools::file_ext(path))
 # Run `code` with an off-screen measuring device open (ragg), unless a real
 # device is already active. ggplot2 measures text while building gtables, so
 # a device must exist; this avoids creating Rplots.pdf in batch runs.
-with_measure_device <- function(code, width = 100, height = 100) {
-  if (grDevices::dev.cur() == 1L) {
-    tmp <- tempfile(fileext = ".png")
-    ragg::agg_png(tmp, width = width, height = height, units = "mm", res = 72)
+with_measure_device <- function(code, width = 100, height = 100, type = NULL) {
+  if (!is.null(type) || grDevices::dev.cur() == 1L) {
+    type <- type %||% "ragg"
+    prev <- grDevices::dev.cur()
+    if (type == "cairo") {
+      tmp <- tempfile(fileext = ".pdf")
+      grDevices::cairo_pdf(tmp, width = mm_to_in(width), height = mm_to_in(height))
+    } else {
+      tmp <- tempfile(fileext = ".png")
+      ragg::agg_png(tmp, width = width, height = height, units = "mm", res = 72)
+    }
     dev <- grDevices::dev.cur()
     on.exit({
       grDevices::dev.off(dev)
+      if (prev != 1L && prev %in% grDevices::dev.list()) grDevices::dev.set(prev)
       unlink(tmp)
     }, add = TRUE)
   }

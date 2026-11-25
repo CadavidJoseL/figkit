@@ -177,11 +177,19 @@
       "linear-gradient(to bottom, rgba(0,120,220,.15) 1px, transparent 1px)";
     D.gridEl.style.backgroundSize = g + "px " + g + "px";
     if (S.pngShown !== st.png) {
+      // Keep the dragged preview where it is until the new render has
+      // loaded, then swap image and overlays together (no jump back).
       var img = new Image();
-      img.onload = function () { D.render.src = st.png; S.pngShown = st.png; };
+      img.onload = function () {
+        if (S.st !== st) return;
+        D.render.src = st.png;
+        S.pngShown = st.png;
+        if (!S.op && !S.nudge) drawOverlays();
+      };
       img.src = st.png;
+    } else {
+      drawOverlays();
     }
-    drawOverlays();
     drawProps();
     drawChecks();
     sendView();
@@ -507,6 +515,7 @@
     if (!op) return;
     S.op = null;
     guides(null, null);
+    if (S.pending) { S.st = S.pending; S.pending = null; }
     if (!op.moved || !op.ng) { if (op.ghost && op.ghost.parentNode) { op.ghost.remove(); op.cover.remove(); } return; }
     var values = {}, e = op.e, ng = op.ng, g0 = op.g0;
     var keys = fieldsFor(e);
@@ -514,7 +523,6 @@
     keys.forEach(function (k) { if (Math.abs(r1(ng[k]) - r1(g0[k])) > 1e-9) values[k] = ng[k]; });
     if (Object.keys(values).length) edit(e.id, values);
     else render();
-    if (S.pending) { S.st = S.pending; S.pending = null; }
   }
 
   // Arrow keys: move the overlay at once, send one edit after a pause.

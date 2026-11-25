@@ -57,10 +57,16 @@ render_to_file <- function(fig, file, dpi = 300, bg = NULL, ...) {
     cli::cli_abort("Unsupported export format {.val {ext}}; use png, tiff, jpg, pdf or svg.")
   )
   dir.create(dirname(file), showWarnings = FALSE, recursive = TRUE)
+  # Build on a scratch device of the same kind first: building ggplot
+  # gtables on the output device itself can start a page, which left a blank
+  # first page in PDFs.
+  built <- with_measure_device(
+    build_figure(fig, device_type), W, H,
+    type = if (device_type == "cairo") "cairo" else "ragg"
+  )
   open()
   dev <- grDevices::dev.cur()
   on.exit(grDevices::dev.off(dev), add = TRUE)
-  built <- build_figure(fig, device_type)
   emit_warnings(built$warnings)
   grid::grid.newpage()
   grid::grid.draw(assemble_grob(fig, built))
