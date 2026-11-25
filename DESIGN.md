@@ -1,0 +1,445 @@
+# figkit — design (Stage 1: code engine)
+
+figkit puts ggplot objects together into a multi-panel figure with exact
+physical dimensions. A figure is a plain R script. Each element is placed in
+**millimetres from the top-left corner** (y points down), with literal
+numbers and a stable `id`. figkit only handles layout: the panels come from
+the user's own analysis scripts.
+
+Status markers: **[decided]** means my choice, noted here as the brief asks.
+**[open]** means a question for the user.
+
+---
+
+## 1. Name
+
+* CRAN (checked 2026-11-24): `figkit` is **not taken**. Related packages
+  already on CRAN: `patchwork`, `cowplot`, `multipanelfigure`, `figpatch`,
+  `scifigure`, `ggfigdone`.
+* GitHub: about 8 repos called `figkit`. All are Python/JS/HTML (figure
+  helpers, a Figma tool) and none is an R package. That leaves no CRAN
+  conflict, though a web search may get mixed up with them.
+* Alternatives if we want something unique: `figmm` (CRAN free; it
+  signals the mm-exact idea), `figcraft` (free on CRAN, but busy on GitHub),
+  `panelsmith`.
+* **[decided]** Keep `figkit` unless the user objects.
+
+## 2. Package layout
+
+```
+DESCRIPTION  NAMESPACE  LICENSE(.md)  README.Rmd/.md  DESIGN.md  CLAUDE.md
+R/
+  figure.R        figure(), add_panel(), add_image(), add_text(), print/format
+  elements.R      element constructors + validation (new_fig_element())
+  sources.R       resolving panel sources (rds / ggplot / targets)
+  style.R         fig_style(), style -> theme / element_geom translation
+  palette.R       named colour map + theme palette defaults
+  tags.R          reading-order lettering
+  align.R         alignment groups (gtable padding)
+  render.R        fig_grob(), fig_draw() - the core pipeline
+  export.R        fig_export(), device selection
+  images.R        raster / PDF loading, effective DPI
+  provenance.R    fig_save_panel(), staleness checks
+  cache.R         .figcache/ read/write, keys
+  check.R         fig_check()
+  info.R          fig_info(), fig_snapshot()
+  journals.R      fig_journals(), journal lookup
+  locate.R        fig_locate(): parse-data map of ids -> literal tokens (for Stage 2)
+  units.R         pt / mm / ggplot-unit conversions (single source of truth)
+  utils.R
+inst/extdata/journals.csv
+inst/examples/figure1/{panels.R, style.R, fig1.R}
+tests/testthat/...
+vignettes/figkit.Rmd
+```
+
+**Imports** (all but the first four already come in through ggplot2):
+`ggplot2 (>= 4.0.0)`, `ragg`, `svglite`, `systemfonts`, `grid`, `grDevices`,
+`utils`, `tools`, `rlang`, `cli`, `gtable`. Hashing uses `rlang::hash()` /
+`rlang::hash_file()`, so there is **no digest dependency**.
+**Suggests**: `magick` (images, PDF), `targets`, `testthat (>= 3.0.0)`,
+`vdiffr`, `xml2` (SVG measurement tests), `withr`, `knitr`, `rmarkdown`, `png`.
+
+---
+
+## 3. Object model (S3)
+
+```r
+fig <- structure(list(
+  width = 183, height = 120,          # mm
+  style = <fig_style>,
+  journal = NULL | "nature",          # used by fig_check()
+  background = "white",
+  elements = list(<fig_element>, ...) # z-order = insertion order
+), class = "figkit_figure")
+```
+
+Every element is a `fig_element` with shared fields plus fields for its type:
+
+| field | panel | image | text |
+|---|---|---|---|
+| `id` (unique, required except text*) | ✓ | ✓ | ✓ |
+| `x`, `y` (mm, top-left of box) | ✓ | ✓ | anchor point |
+| `w`, `h` (mm) | required | one of them may be `NA` → aspect ratio | `NA` (measured) |
+| `source` | path / ggplot / `fig_target("name")` | path | — |
+| `tag` | `NULL` = auto, `NA`/`FALSE` = none, `"B"` = literal | same (default none) | — |
+| `align` | group name or `NULL` | — | — |
+| `colours` | `"apply"` (default) / `"keep"` | — | — |
+| `priority` | `"style"` / `"panel"` (overrides the figure default) | — | — |
+| other | — | `density` (PDF), `interpolate` | `label, size, face, colour, family, hjust, vjust, angle` |
+
+\* **[decided]** Text gets an auto id (`text_1`, ...) when the user gives
+none. `fig_check()` notes that the Stage 2 app cannot patch an element
+without an explicit id.
+
+The `add_*()` functions are pure. They return a new figure and never touch
+the source objects. A duplicate id is an error.
+
+**Sources.** `add_panel()` accepts:
+1. A path to an `.rds` file. It is read lazily at render time, so the script
+   stays declarative and the cache can key on the file.
+2. An in-memory ggplot, for example `targets::tar_read(volcano)`. It is
+   stored as given.
+3. `fig_target("volcano", store = NULL)`. This is a lazy targets reference.
+   It reads with `tar_read_raw()`, and its cache key comes from the target's
+   metadata hash. It is optional sugar that makes caching more precise than
+   (2).
+
+---
+
+## 4. Units: what "physically true" means
+
+Everything goes through `R/units.R`:
+
+* **Fonts.** Theme text sizes are in pt and grid draws `fontsize` in
+  1/72-inch points, so a theme size of 7 is drawn at 7 pt. Geom text
+  (`size`) is in ggplot "mm" units: `size = pt / .pt`.
+* **Lines: a known ggplot2 quirk.** ggplot computes `lwd = linewidth * .pt`
+  (≈ 2.845), but R draws `lwd = 1` as 1/96 inch. So `linewidth = 0.25` comes
+  out as **0.188 mm**, not 0.25 mm. In figkit, `fig_style(linewidth = 0.25)`
+  means a **true 0.25 mm stroke**. figkit converts it:
+  `ggplot_linewidth = mm * (96 / 25.4) / .pt` (≈ mm × 1.328).
+  **[decided]** This is documented clearly. `fig_style(linewidth_units =
+  "ggplot")` restores the raw ggplot convention.
+* **Points.** `pointsize` keeps ggplot's own convention (size in "mm" ≈
+  diameter). It is documented as-is.
+* **Resizing.** A grob from `ggplotGrob()` only uses absolute units (pt/mm)
+  for text and lines. Its `null` units take up the rest of the space. So when
+  the same plot is drawn into an 85×55 mm viewport and a 40×30 mm one, only
+  the panel area changes. The tests check this on rendered SVG: the
+  `font-size` and `stroke-width` attributes must be the same at both sizes
+  and must equal the expected pt values.
+
+---
+
+## 5. Render pipeline
+
+```
+fig_grob(fig)
+  for each element:
+    resolve source      -> ggplot / raster / text spec     (sources.R, images.R)
+    provenance check    -> warnings collected, not thrown mid-render
+    [panel] apply style -> p2 <- p + style_theme(style, priority)
+    [panel] apply palette -> p3 <- recolour(p2, style$colours)
+    [panel] cache lookup  key(source, w, h, style, palette, versions)
+    [panel] build       -> gt <- ggplotGrob(p3)   (inside a size-correct null device)
+  alignment pass        -> pad gtables in each align group   (align.R)
+  wrap each grob in viewport(x = mm(x), y = mm(H - y), w = mm(w), h = mm(h),
+                             just = c("left","top"), clip = "off")
+  tags                  -> textGrobs placed at each tagged panel's corner
+  gTree(children = ..., vp = page viewport W×H mm)
+fig_draw(fig)  -> grid.newpage(); grid.draw(fig_grob(fig))
+fig_export(fig, file, dpi = 300, ...) -> open device sized W×H mm, fig_draw, close
+```
+
+* **Devices** (chosen from the file extension):
+  `png`/`tiff`/`jpg` → `ragg::agg_*` (the `units = "mm"` option is
+  accepted); `pdf` → `grDevices::cairo_pdf` (embeds fonts);
+  `svg` → `svglite::svglite` (text kept as text, with an option for system
+  fonts as web fonts).
+* **Fonts.** `fig_style(family =)` is checked with
+  `systemfonts::match_fonts()`. If the match comes back as a different family
+  (a silent fallback), figkit warns. ragg and svglite use systemfonts
+  directly. cairo_pdf on Windows finds fonts by system family name, so a font
+  only registered through `systemfonts::register_font()` may not reach the
+  PDF. `fig_check()` flags this.
+* **Grob building needs a device.** ggplot measures text while building the
+  grob. figkit builds inside a temporary `ragg` device opened at the target
+  size, so the font metrics match the output.
+* **Print method.** **[decided]** `print(fig)` renders a snapshot PNG
+  (cached) and shows it scaled to fit the current device. A direct draw would
+  clip, or need scaling, whenever the device is smaller than the figure.
+  `fig_draw()` stays available for drawing directly at true size.
+
+---
+
+## 6. Style
+
+```r
+fig_style(base = "nature" | NULL, family, base_size, small_size, linewidth,
+          pointsize, colours = NULL, palettes = list(),
+          tag = fig_tag_style(type = "a" | "A" | "1" | "none", size, face,
+                              family, offset = c(0, 0)),
+          priority = "style")
+```
+
+`base = "nature"` fills in any unspecified fields from the journal table.
+
+**How it is applied, without mutating anything.** `p + theme(...)` returns a
+copy, so the user's object is never changed. The figure-level theme, called
+`style_theme`, sets:
+
+* `text = element_text(family, size = base_size)`. It also sets
+  `axis.text`, `legend.text`, `strip.text` (sizes `small_size`) and
+  `axis.title`, `legend.title`, `plot.title` (sizes `base_size`).
+* `line` / `rect` linewidths, plus `axis.ticks.length` scaled to match.
+* **Geom defaults through ggplot2 4.0's `theme(geom = element_geom(family,
+  fontsize, linewidth, pointsize))`.** In 4.0, `GeomText$default_aes$size`,
+  `GeomLine$default_aes$linewidth` and `GeomPoint$default_aes$size` are
+  `from_theme(...)` (confirmed in 4.0.2). So geom defaults follow the theme
+  **with no global state touched at all**. Sizes the user set on a layer
+  (`geom_text(size = 2)`) are explicit choices and are kept.
+* **Fallback for extension geoms** that do not use `from_theme()`:
+  `fig_style(geom_defaults = "global")` calls `update_geom_defaults()` for the
+  listed geoms while the grob is being built and restores them with
+  `on.exit()`. It is off by default.
+* **Priority.** Panel A can keep its own theme while panel B takes the
+  shared style:
+  * `"style"` (default): `p + style_theme`. The style wins wherever it says
+    something.
+  * `"panel"`: `p` with its theme replaced by `style_theme + p_theme_parts`.
+    The panel's explicitly set elements win and the style only fills gaps.
+    This uses `p@theme` (S7 in ggplot2 4.0) through ggplot2's accessors.
+
+The theme also sets `plot.tag = element_blank()`, because figkit draws the
+tags itself.
+
+---
+
+## 7. Palettes
+
+**(a) Theme-level defaults.** `fig_style(palettes = list(colour.discrete =
+..., fill.continuous = ...))` maps onto ggplot2 4.0's
+`theme(palette.colour.discrete = ...)` etc. These only affect *default*
+scales, so a plot that already sets a scale (for example a diverging
+`scale_fill_gradient2`) is never changed by them.
+
+**(b) The named colour map** (`colours = c(WT = "grey40", KO = ...)`) keeps
+one group the same colour in every panel. For each panel where
+`colours != "keep"`:
+
+1. `b <- ggplot_build(p)`. For each scale in `b$plot$scales` with aesthetic
+   `colour` or `fill` that is **discrete**, take `levels <- scale$get_limits()`.
+2. If any level appears in the map:
+   * **existing scale**: `sc <- scale$clone()`, then
+     `sc$palette <- function(n) map_values(levels, map, fallback)`. This keeps
+     name, breaks, labels, limits, guide, `na.value` and `drop`. Only the
+     values change. (`ScaleDiscrete$map()` already matches named palette
+     output to limits.)
+   * **default scale** (none set by the user): add
+     `scale_<aes>_manual(values = map, ...)` with the default name.
+3. Levels that are not in the map get colours from the scale's original
+   palette, chosen so they never clash with a mapped colour. They are
+   recorded for `fig_check()`.
+4. Continuous / binned scales are **never touched** by the named map.
+5. The result is a modified *copy* (`p + sc`), and the replace message is
+   silenced.
+
+The same build also records `level → colour` per panel. `fig_check()` uses
+that record to find a level drawn with different colours in different
+panels.
+
+---
+
+## 8. Panel tags
+
+* Panels whose `tag` is `NULL` are tagged in reading order. Rows are grouped
+  by `y` with a tolerance (`tag_tolerance`, default 5 mm): sort by y, and
+  start a new row when `y - row_y0 > tol`. Within a row, sort by x.
+* The tag sequence follows `type`: `a b c` / `A B C` / `1 2 3`, or none.
+  Explicit `tag = "B"` values are kept, and auto letters skip the letters
+  already used. Images only get a tag when they ask for one (`tag = TRUE` or
+  a literal).
+* Each tag is drawn as a `textGrob` at the panel's top-left plus `offset` mm,
+  using the tag style. It is placed outside the ggplot grob, so the tag
+  position does not change the plot layout.
+
+---
+
+## 9. Images
+
+* Raster (png/jpg/tiff) is read with **magick** (Suggests;
+  `rlang::check_installed()` runs when it is needed). The pixel size is read
+  once at `add_image()` time, so a missing `w` or `h` can be filled from the
+  aspect ratio. A file that is missing at that point fills in at render time
+  instead.
+* A PDF is rasterised with `magick::image_read_pdf(density = )` (default
+  300). Vector import comes in a later stage. The element keeps a `kind =
+  "pdf_raster"` flag, so vector import can replace it later without an API
+  change.
+* Drawn with `rasterGrob(interpolate = FALSE)`. Effective DPI is
+  `px_w / (w / 25.4)`; both axes are reported, and `fig_info()` shows the
+  minimum.
+* **[open]** Should a png-only fallback (package `png`) exist when magick is
+  missing? The default plan is "magick required for images" to keep one code
+  path.
+
+---
+
+## 10. Provenance
+
+`fig_save_panel(p, path, script = NULL)` saves `p` with
+`attr(p, "figkit.provenance") <- list(script, script_mtime, created,
+ggplot2_version, figkit_version, r_version)`. Attributes survive
+`saveRDS`/`readRDS` on ggplot2 4.0 S7 objects (confirmed). `readRDS()`
+still returns a normal ggplot.
+
+The script path is detected best-effort, in this order: the explicit
+`script`; `knitr::current_input()`; the `ofile` of the `source()` frame;
+`--file=` in `commandArgs()`; `rstudioapi` (only if installed); otherwise
+`NA`.
+
+At render time, figkit warns (collected, then de-duplicated) if:
+* the script's current mtime is newer than `created` (a stale panel), or
+* `ggplot2` major.minor differs between when the panel was saved and now.
+
+---
+
+## 11. Caching
+
+* Location: `.figcache/` next to the figure script (`getwd()` by default),
+  set with `options(figkit.cache = "path" | FALSE)`.
+* **What is cached:** the built `gtable` from `ggplotGrob()`, saved as
+  `<key>.rds`. Building is the expensive step; drawing is cheap. A
+  session-level memory cache sits in front of the disk.
+* **Key** = `rlang::hash(list(source_key, w, h, style_hash, colour_map,
+  priority, align_pad, figkit_version, ggplot2_version, device_fonts))`,
+  where `source_key` is:
+  * rds: normalised path + `file.mtime` + `file.size`
+  * targets ref: the target's metadata `data` hash
+  * in-memory ggplot: `rlang::hash()` of the object with `plot_env` removed
+    (the environment can be huge and unstable). Limitation: changes that
+    only live inside closure environments are not seen. `fig_cache_clear()`
+    exists for that case.
+* Alignment padding is applied *after* the cached build, as a cheap gtable
+  edit, so one panel joining an align group does not invalidate its cache.
+* `.figcache/` is added to `.gitignore` and `.Rbuildignore` by
+  `fig_use_cache()`.
+
+---
+
+## 12. Alignment groups
+
+`align = "row1"`: all panels with the same group name are padded so their
+plot (panel) areas line up.
+
+* For each gtable, measure the absolute extent of the non-panel space
+  `left`, `right`, `top` and `bottom` in mm. This uses
+  `convertWidth(sum(widths[cols_left_of_panel]), "mm")` inside a measuring
+  viewport. With facets, the span runs from the first panel column/row to
+  the last.
+* Page-level alignment: the plot area's top edge on the page is
+  `y_i + top_i`. Set the target `T = max(y_i + top_i)` and pad panel i's top
+  by `T - y_i - top_i`. Do the same for bottom (`y_i + h_i - bottom_i`, min),
+  and for left/right in column groups. Padding is added as extra rows or
+  columns of absolute height, so panels at different `y` still line up.
+* **[open] Direction.** The proposal is that the group name decides it:
+  `"row*"` aligns top and bottom edges, `"col*"` aligns left and right edges,
+  and any other name aligns both. The alternative is separate arguments,
+  `align_row =` / `align_col =`, so one panel can be in both a row group and
+  a column group. **I prefer the separate arguments** because they need no
+  naming magic. I would keep `align =` as shorthand for `align_row`.
+* Documented limitations: it aligns the outer panel area only, not
+  individual facet panels; legends on the aligned side add to the margin, so
+  plot areas line up but the content shrinks; and it does not equalise
+  aspect-ratio-constrained (`coord_fixed`) panels.
+
+---
+
+## 13. Checks and introspection
+
+`fig_check(fig, journal = fig$journal)` returns a data frame (`id, check,
+severity, message`) with class `figkit_check`, and prints it with cli.
+
+| check | how |
+|---|---|
+| text < minimum font | walk the built gtable for `titleGrob` / `text` grobs and read their `gp$fontsize`; geom text comes from the built layer data `size * .pt` |
+| image DPI < journal DPI | effective DPI from §9 |
+| out of bounds | element box outside `[0,W]×[0,H]` |
+| overlap | pairwise box intersection > 0.5 mm² (tags excluded) |
+| width ≠ journal column | `W` compared with the journal's column widths (±1 mm) |
+| inconsistent colours | the same level drawn with different colours across panels (from the §7 record) |
+| unmapped levels | levels that are missing from the colour map |
+| font not found | systemfonts fallback, or a cairo_pdf font that is registered only |
+| missing / non-literal id | `fig_locate()` cannot map the element |
+| provenance | stale panel, ggplot2 version change |
+
+`fig_info(fig)` returns a data frame: `id, type, x, y, w, h, tag, align,
+source, dpi, warnings`. `fig_snapshot(fig, file = tempfile(fileext =
+".png"), dpi = 150)` renders a PNG and returns its path.
+
+---
+
+## 14. Journal presets
+
+`inst/extdata/journals.csv`, one row per journal: `journal, single_mm,
+onehalf_mm, double_mm, max_height_mm, min_font_pt, max_font_pt, font,
+tag_type, tag_size_pt, tag_face, dpi_photo, dpi_line, source_url,
+accessed`. Starting set: Nature, Cell Press, Science, PLOS, eLife. Every
+value is taken from the journal's current author guidelines page; the URL
+and access date are recorded. Where a guideline says nothing, the cell is
+left `NA` rather than guessed. The docs carry a "verify against current
+guidelines" note. `fig_journals()` returns the table.
+
+---
+
+## 15. Future stages: how the app will patch scripts
+
+The script convention is what makes Stage 2 possible:
+
+```r
+add_panel("panels/umap.rds", id = "umap", x = 94, y = 4, w = 85, h = 55)
+```
+
+`fig_locate(file)` (shipped in Stage 1 so the convention is tested now)
+does this:
+1. `getParseData(parse(file, keep.source = TRUE))`.
+2. Finds each `SYMBOL_SUB == "id"`, takes the `STR_CONST` after `EQ_SUB`,
+   and walks up to the enclosing `expr` call (`add_panel` / `add_image` /
+   `add_text`).
+3. Collects the sibling `SYMBOL_SUB` x/y/w/h and their `NUM_CONST` tokens
+   with `line1, col1, line2, col2`.
+4. Returns `id, fun, arg, value, line1, col1, line2, col2`.
+
+Stage 2 rewrites only those character ranges, so comments, formatting and
+everything else in the script stay byte-identical. An argument that is
+missing (for example no `h` on an image) is inserted after the last
+geometry argument. `fig_check()` warns when a geometry argument is not a
+literal number (for example `x = 4 + 2`), because the app will refuse to
+patch it.
+
+Other points for later stages:
+* The figure object keeps everything the canvas needs (`fig_info()`, plus a
+  cheap low-dpi snapshot for each panel).
+* Stage 3 watches `.rds` files and the script. The cache keys already
+  include mtime.
+* Vector import fits as a new image `kind`. base/lattice plots fit as new
+  source resolvers (`ggplotify::as.ggplot`) in `sources.R`.
+
+---
+
+## 16. Testing strategy
+
+* Unit tests for each module (constructors, validation, tag ordering,
+  palette rebuild, cache keys, locate).
+* **Physical-size tests:** render one ggplot at two panel sizes to SVG,
+  parse it with xml2, and check that `font-size` = 7 pt and stroke-width =
+  0.25 mm (0.7087 pt) at both sizes.
+* **Palette tests:** the colours from `ggplot_build()` match the map; the
+  name, breaks and labels are preserved; a diverging continuous scale is
+  untouched.
+* **Visual snapshots:** `vdiffr::expect_doppelganger()` on `fig_grob()`
+  for a few layouts. Fonts are set to a bundled-safe family to avoid
+  differences between machines, and the test is skipped on CRAN.
+* **Non-mutation:** the user's ggplot is `identical()` before and after
+  rendering, and geom defaults and theme are unchanged after rendering.

@@ -1,0 +1,9 @@
+^.*\.Rproj$
+^\.Rproj\.user$
+^DESIGN\.md$
+^CLAUDE\.md$
+^LICENSE\.md$
+^\.figcache$
+^scripts$
+^\.claude$
+^README\.Rmd$

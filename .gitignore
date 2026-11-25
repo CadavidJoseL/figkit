@@ -1,0 +1,10 @@
+.Rproj.user
+.Rhistory
+.RData
+.figcache/
+*.Rcheck/
+figkit_*.tar.gz
+scripts/output/
+inst/doc
+doc/
+Meta/
