@@ -1,0 +1,46 @@
+Package: figkit
+Title: Assemble Multi-Panel Scientific Figures with Exact Physical Sizing
+Version: 0.0.0.9000
+Authors@R:
+    person("Jose L.", "Cadavid", role = c("aut", "cre"),
+           email = "joseluiscc121@gmail.com")
+Description: Assemble multi-panel scientific figures from 'ggplot2' objects
+    in plain, reproducible R scripts. Elements are placed in millimetres from
+    the top-left corner of the page; panels are redrawn at their exact
+    physical size so font sizes (pt) and line widths (mm) stay true. Provides
+    shared styles, consistent named colour maps across panels, automatic
+    panel tags, alignment groups, journal presets, provenance tracking,
+    caching and figure checks.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.3
+Depends:
+    R (>= 4.1.0)
+Imports:
+    cli,
+    ggplot2 (>= 4.0.0),
+    grDevices,
+    grid,
+    gtable,
+    ragg,
+    rlang (>= 1.1.0),
+    svglite,
+    stats,
+    systemfonts,
+    tools,
+    utils
+Suggests:
+    knitr,
+    magick,
+    pdftools,
+    png,
+    rmarkdown,
+    shiny (>= 1.8.0),
+    targets,
+    testthat (>= 3.0.0),
+    vdiffr,
+    withr,
+    xml2
+Config/testthat/edition: 3
+VignetteBuilder: knitr

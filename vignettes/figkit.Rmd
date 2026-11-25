@@ -1,0 +1,199 @@
+---
+title: "Assembling a figure with figkit"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Assembling a figure with figkit}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+options(figkit.cache = FALSE)
+```
+
+figkit puts together multi-panel figures from ggplot objects. The figure is
+an ordinary R script that places every element in **millimetres from the
+top-left corner** of the page. Each panel is redrawn at exactly its final
+size, so a 7 pt font stays 7 pt and a 0.25 mm line stays 0.25 mm, however
+large or small you make the panel.
+
+figkit is only the glue. Your analysis scripts make the plots, and figkit
+lays them out.
+
+## 1. Make panels in your analysis scripts
+
+Save each panel with `fig_save_panel()`. It writes an ordinary `.rds`
+file (`readRDS()` gives back the ggplot) and records which script made it,
+when, and with which ggplot2 version.
+
+```{r panels}
+library(ggplot2)
+library(figkit)
+
+dir <- file.path(tempdir(), "figkit-vignette")
+dir.create(file.path(dir, "panels"), recursive = TRUE, showWarnings = FALSE)
+
+p_scatter <- ggplot(iris, aes(Petal.Length, Petal.Width, colour = Species)) +
+  geom_point() +
+  labs(x = "Petal length (cm)", y = "Petal width (cm)") +
+  theme_bw(base_size = 12)
+
+p_box <- ggplot(iris, aes(Species, Sepal.Length, fill = Species)) +
+  geom_boxplot(show.legend = FALSE) +
+  scale_fill_brewer(palette = "Pastel1") +
+  labs(x = NULL, y = "Sepal length (cm)") +
+  theme_classic()
+
+fig_save_panel(p_scatter, file.path(dir, "panels", "scatter.rds"), script = NA)
+fig_save_panel(p_box, file.path(dir, "panels", "box.rds"), script = NA)
+```
+
+If the producing script changes after the `.rds` was saved, figkit warns
+at render time that the panel may be stale.
+
+## 2. Define a shared style
+
+```{r style}
+my_style <- fig_style(
+  "nature",
+  family = "Arial", base_size = 7, small_size = 6, linewidth = 0.25,
+  text_sizes = c(legend.title = 6),
+  theme = theme_classic,
+  colours = c(setosa = "grey40", versicolor = "#D55E00", virginica = "#0072B2")
+)
+my_style
+```
+
+The style is applied to copies of your plots when the figure is rendered.
+It never changes your objects or the global ggplot2 settings:
+
+* theme text sizes are overridden (`base_size` for titles, `small_size` for
+  tick labels, legend text and strips);
+* `text_sizes` sets single theme elements (here legend titles at 6 pt). A
+  name covers its children (`axis.text` covers `axis.text.x`), and the most
+  specific name wins;
+* `theme = theme_classic` gives every panel the same look, even though the
+  scatter plot was made with `theme_bw()`. Leave it `NULL` to keep each
+  panel's own look, or use `add_panel(theme = "own")` for a single panel;
+* geom defaults (text size, line width, point size) are set through
+  ggplot2 4.0's `element_geom()`;
+* `linewidth` is a **true** stroke width in mm (ggplot2's own `linewidth`
+  draws about 0.75× the stated value);
+* `colours` gives each named group the same colour in every panel. An
+  existing discrete scale keeps its title, breaks and labels; only its
+  colours change. Continuous scales (for example a diverging gradient) are
+  never touched.
+
+Use `priority = "panel"` (in the style or on a single panel) when a panel's
+own theme should win, and `colours = "keep"` to opt a panel out of the
+colour map.
+
+## 3. Lay out the figure
+
+```{r figure}
+fig <- figure(width = 183, height = 70, style = my_style) |>
+  add_panel(file.path(dir, "panels", "scatter.rds"), id = "scatter",
+            x = 2, y = 2, w = 80, h = 64, align = "row1") |>
+  add_panel(file.path(dir, "panels", "box.rds"), id = "box",
+            x = 86, y = 6, w = 72, h = 60, align = "row1") |>
+  add_legend(from = "scatter", id = "legend", x = 161, y = 20) |>
+  add_arrow(id = "arrow", x = 50, y = 12, xend = 40, yend = 20) |>
+  add_text("Iris measurements", id = "title", x = 92, y = 68, size = 6,
+           face = "italic")
+```
+
+* `add_legend()` draws the scatter plot's legend once, as its own element,
+  and removes it from the panel (`hide = TRUE` would remove it from every
+  panel). It is built from the styled panel, so it shows the colour map.
+* `add_line()`, `add_arrow()` and `add_rect()` draw annotations in page mm.
+  `add_scalebar(on = "<image id>", length, pixel_size)` puts a scale bar on
+  an image; its length follows the image's pixel size.
+
+* Panel tags (`a`, `b`, … for the Nature style) are assigned in reading
+  order. Give `tag = "c"` for a literal tag or `tag = FALSE` for none.
+* `align = "row1"` puts both panels in an alignment group. Their plot areas'
+  top and bottom edges line up on the page even though the panels start at
+  different `y` and have different axis titles. `align_col` lines up left
+  and right edges.
+* `add_image()` places raster images (or rasterised PDFs) at true size,
+  keeping the aspect ratio when only `w` or `h` is given. With both, `fit`
+  chooses `"contain"` (whole image inside the box, the default), `"cover"`
+  (fill the box, crop the edges) or `"stretch"` (which `fig_check()` flags).
+  `crop`, `page` (multi-page TIFFs) and `tag_colour` help with micrographs.
+
+## 4. Check and export
+
+```{r check}
+fig_check(fig)
+fig_info(fig)[, c("id", "type", "x", "y", "w", "h", "tag")]
+```
+
+```{r export, out.width = "100%"}
+png <- fig_export(fig, file.path(dir, "fig1.png"), dpi = 200)
+knitr::include_graphics(png)
+```
+
+`fig_export()` picks the device from the file extension: `.png`/`.tiff`/
+`.jpg` use ragg, `.pdf` uses `cairo_pdf` (fonts embedded) and `.svg` uses
+svglite. The page is always exactly `width` × `height` mm.
+
+## 5. Edit the layout on a canvas
+
+Every element is one call with literal numbers and a stable `id`. That makes
+the script editable by a program as well as by you:
+
+```{r, eval = FALSE}
+fig_app("fig1.R")
+```
+
+opens an interactive canvas (a Shiny app). On it you can:
+
+* drag elements, resize them with their handles, nudge them with the arrow
+  keys, or type numbers in the side panel;
+* select several (Shift-click, or drag a box on the page) and move, align or
+  distribute them, or line up their plot areas as a row or a column (this
+  writes `align_row` / `align_col`);
+* add panels (`.rds` files), images, text, arrows, lines, boxes and a
+  panel's legend from the **Add** menu, and delete elements;
+* resize the page by dragging its corner, and show the journal's column
+  widths and a margin as guides;
+* press **Export** to run the script's own `fig_export()` calls, or export
+  to another file.
+
+Each edit rewrites only the text it must in `fig1.R` (one number, one
+argument, or one `add_*()` call), so comments and formatting stay as they
+are, and the figure is redrawn from the script. Edits in your editor show
+up on the canvas too. `fig_export()` calls in the script do nothing while
+the app re-runs it after an edit, so your exported files only change when
+you press Export or run the script yourself.
+
+The same rewriting is available as a function. `fig_locate()` finds each
+number in the script and `fig_patch()` changes it:
+
+```{r locate}
+script <- file.path(dir, "fig1.R")
+writeLines(c(
+  "fig <- figure(width = 183, height = 70, style = my_style) |>",
+  "  add_panel('panels/scatter.rds', id = 'scatter', x = 2, y = 2, w = 100, h = 64) # a"
+), script)
+fig_patch(script, "scatter", x = 4, w = 95.5)
+readLines(script)
+```
+
+## Caching
+
+Built panels are cached in memory for the session. To keep the cache
+between sessions, call `fig_use_cache()` (default directory `.figcache/`).
+Cache keys cover the panel source, the style and the colour map, but not
+the panel size. Resizing a panel is therefore cheap: the grob is
+size-independent and only redrawn.
+
+## Journal presets
+
+```{r journals}
+fig_journals()[, c("journal", "single_mm", "double_mm", "min_font_pt", "status")]
+```
+
+Requirements change. Always check the journal's current guidelines (the
+`source_url` column) before you submit.
