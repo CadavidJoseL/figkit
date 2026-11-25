@@ -13,6 +13,7 @@ add_panel(
   w,
   h,
   tag = NULL,
+  tag_offset = NULL,
   align_row = NULL,
   align_col = NULL,
   align = NULL,
@@ -37,6 +38,11 @@ fonts and line widths keep their physical size.}
 
 \item{tag}{Panel tag: \code{NULL} for automatic lettering in reading order, a
 string for a literal tag, or \code{FALSE}/\code{NA} for no tag.}
+
+\item{tag_offset}{Optional \code{c(dx, dy)} in mm overriding the style's tag
+offset for this element. Tags are drawn with their top-left corner at
+the element's top-left corner plus the offset (y down), so a negative
+\code{dx} puts the tag outside the box, to its left.}
 
 \item{align_row, align_col}{Alignment group names. Panels in the same
 \code{align_row} group get their plot areas' top and bottom edges aligned on

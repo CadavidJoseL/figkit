@@ -156,7 +156,14 @@ style_root_theme <- function(style) {
       family = style$family, fontsize = style$small_size, linewidth = glw,
       borderwidth = glw, pointsize = style$pointsize
     ),
-    plot.tag = ggplot2::element_blank()
+    plot.tag = ggplot2::element_blank(),
+    # ggplot2 4.0 derives margins, tick lengths and legend spacing from
+    # `spacing`/`margins`, which complete themes set from *their* base size.
+    # Rescale them (and the key size) to the style's base size, matching what
+    # theme_grey(base_size = base_size) would give.
+    spacing = grid::unit(style$base_size / 2, "pt"),
+    margins = ggplot2::margin_auto(style$base_size / 2),
+    legend.key.size = grid::unit(1.44 * style$base_size, "pt")
   )
   if (length(style$palettes)) {
     pal <- style$palettes

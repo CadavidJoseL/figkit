@@ -13,6 +13,7 @@ add_image(
   w = NA,
   h = NA,
   tag = FALSE,
+  tag_offset = NULL,
   density = 300,
   interpolate = FALSE
 )
@@ -31,6 +32,11 @@ elements in the script by this id, so keep it literal.}
 
 \item{tag}{Images are not tagged by default; use \code{TRUE} for an automatic
 tag or a string for a literal one.}
+
+\item{tag_offset}{Optional \code{c(dx, dy)} in mm overriding the style's tag
+offset for this element. Tags are drawn with their top-left corner at
+the element's top-left corner plus the offset (y down), so a negative
+\code{dx} puts the tag outside the box, to its left.}
 
 \item{density}{Rasterisation density (dpi) for PDF files.}
 

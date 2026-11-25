@@ -77,6 +77,10 @@ append_element <- function(fig, el, call = rlang::caller_env()) {
 #'   fonts and line widths keep their physical size.
 #' @param tag Panel tag: `NULL` for automatic lettering in reading order, a
 #'   string for a literal tag, or `FALSE`/`NA` for no tag.
+#' @param tag_offset Optional `c(dx, dy)` in mm overriding the style's tag
+#'   offset for this element. Tags are drawn with their top-left corner at
+#'   the element's top-left corner plus the offset (y down), so a negative
+#'   `dx` puts the tag outside the box, to its left.
 #' @param align_row,align_col Alignment group names. Panels in the same
 #'   `align_row` group get their plot areas' top and bottom edges aligned on
 #'   the page; `align_col` aligns the left and right edges.
@@ -89,6 +93,7 @@ append_element <- function(fig, el, call = rlang::caller_env()) {
 #' @return The modified figure.
 #' @export
 add_panel <- function(fig, source, id, x, y, w, h, tag = NULL,
+                      tag_offset = NULL,
                       align_row = NULL, align_col = NULL, align = NULL,
                       colours = c("apply", "keep"), priority = NULL) {
   check_figure(fig)
@@ -106,7 +111,8 @@ add_panel <- function(fig, source, id, x, y, w, h, tag = NULL,
   el <- new_fig_element(
     "panel", id, x, y, w, h,
     source = source, tag = normalise_tag(tag), align_row = align_row,
-    align_col = align_col, colours = colours, priority = priority
+    align_col = align_col, colours = colours, priority = priority,
+    tag_offset = check_offset(tag_offset)
   )
   append_element(fig, el)
 }
@@ -127,7 +133,7 @@ add_panel <- function(fig, source, id, x, y, w, h, tag = NULL,
 #' @return The modified figure.
 #' @export
 add_image <- function(fig, path, id, x, y, w = NA, h = NA, tag = FALSE,
-                      density = 300, interpolate = FALSE) {
+                      tag_offset = NULL, density = 300, interpolate = FALSE) {
   check_figure(fig)
   check_string(path)
   check_string(id)
@@ -146,7 +152,7 @@ add_image <- function(fig, path, id, x, y, w = NA, h = NA, tag = FALSE,
   el <- new_fig_element(
     "image", id, x, y, w, h,
     path = path, tag = tag, density = density, interpolate = interpolate,
-    w_given = w, h_given = h
+    w_given = w, h_given = h, tag_offset = check_offset(tag_offset)
   )
   if (file.exists(path)) el <- resolve_image_size(el)
   append_element(fig, el)
@@ -193,6 +199,15 @@ add_text <- function(fig, label, x, y, id = NULL, size = NULL, face = "plain",
     auto_id = auto_id
   )
   append_element(fig, el)
+}
+
+check_offset <- function(offset, call = rlang::caller_env()) {
+  if (is.null(offset)) return(NULL)
+  if (!is.numeric(offset) || length(offset) != 2 || anyNA(offset)) {
+    cli::cli_abort("{.arg tag_offset} must be a numeric vector of length 2.",
+                   call = call)
+  }
+  offset
 }
 
 normalise_tag <- function(tag) {

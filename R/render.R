@@ -146,10 +146,11 @@ assemble_grob <- function(fig, built) {
     tag <- built$tags[[id]]
     if (is.na(tag)) next
     b <- built$items[[id]]$box
+    off <- fig$elements[[id]]$tag_offset %||% tag_style$offset
     children[[paste0("tag_", id)]] <- grid::textGrob(
       tag,
-      x = mm(b[["x"]] + tag_style$offset[1]),
-      y = mm(H - b[["y"]] - tag_style$offset[2]),
+      x = mm(b[["x"]] + off[1]),
+      y = mm(H - b[["y"]] - off[2]),
       hjust = 0, vjust = 1, name = paste0("tag_", id),
       gp = grid::gpar(fontsize = tag_style$size, fontface = tag_style$face,
                       fontfamily = tag_style$family %||% fig$style$family)

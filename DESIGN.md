@@ -7,7 +7,7 @@ numbers and a stable `id`. figkit only handles layout: the panels come from
 the user's own analysis scripts.
 
 Status markers: **[decided]** means my choice, noted here as the brief asks.
-**[open]** means a question for the user.
+**[decided, user-approved]** means the user confirmed it.
 
 ---
 
@@ -83,7 +83,8 @@ Every element is a `fig_element` with shared fields plus fields for its type:
 | `w`, `h` (mm) | required | one of them may be `NA` → aspect ratio | `NA` (measured) |
 | `source` | path / ggplot / `fig_target("name")` | path | — |
 | `tag` | `NULL` = auto, `NA`/`FALSE` = none, `"B"` = literal | same (default none) | — |
-| `align` | group name or `NULL` | — | — |
+| `align_row`, `align_col` | group names or `NULL` | — | — |
+| `tag_offset` | `c(dx, dy)` or `NULL` (style default) | same | — |
 | `colours` | `"apply"` (default) / `"keep"` | — | — |
 | `priority` | `"style"` / `"panel"` (overrides the figure default) | — | — |
 | other | — | `density` (PDF), `interpolate` | `label, size, face, colour, family, hjust, vjust, angle` |
@@ -214,6 +215,23 @@ copy, so the user's object is never changed. The figure-level theme, called
 The theme also sets `plot.tag = element_blank()`, because figkit draws the
 tags itself.
 
+**[decided] Spacing follows the style's base size.** ggplot2 4.0 complete
+themes derive margins, tick lengths and legend spacing from their own
+`spacing`/`margins` roots, which are set from *their* base size. A panel
+built with `theme_bw(base_size = 11)` would otherwise keep 11-pt-sized
+legends and margins around its 7 pt text. The root theme therefore also sets
+`spacing = base_size / 2` pt, `margins = margin_auto(base_size / 2)` and
+`legend.key.size = 1.44 * base_size` pt. These are the values
+`theme_grey(base_size)` gives. With priority `"panel"`, the panel's own
+theme overrides them.
+
+**Leaf overrides (priority "style").** Every element of the panel's
+effective theme that sets an explicit `size` is reset to `base_size` or
+`small_size`. The small group is `axis.text*`, `legend.text`,
+`strip.text*` and `plot.caption`. Absolute line and rect widths are reset to
+`linewidth`, while relative widths such as `rel(0.5)` are kept. Blank
+elements are never touched, so nothing hidden becomes visible.
+
 ---
 
 ## 7. Palettes
@@ -263,6 +281,10 @@ panels.
 * Each tag is drawn as a `textGrob` at the panel's top-left plus `offset` mm,
   using the tag style. It is placed outside the ggplot grob, so the tag
   position does not change the plot layout.
+* **[decided]** A per-element `tag_offset = c(dx, dy)` on
+  `add_panel()`/`add_image()` overrides the style's offset. A negative `dx`
+  puts the tag outside the box, which is useful for images, where a tag
+  inside the box would be drawn on top of the picture.
 
 ---
 
@@ -280,9 +302,9 @@ panels.
 * Drawn with `rasterGrob(interpolate = FALSE)`. Effective DPI is
   `px_w / (w / 25.4)`; both axes are reported, and `fig_info()` shows the
   minimum.
-* **[open]** Should a png-only fallback (package `png`) exist when magick is
-  missing? The default plan is "magick required for images" to keep one code
-  path.
+* **[decided, user-approved]** magick is required for all images. There is
+  one code path and no png fallback. PDFs also need `pdftools` (a magick
+  backend).
 
 ---
 
@@ -296,31 +318,44 @@ still returns a normal ggplot.
 
 The script path is detected best-effort, in this order: the explicit
 `script`; `knitr::current_input()`; the `ofile` of the `source()` frame;
-`--file=` in `commandArgs()`; `rstudioapi` (only if installed); otherwise
-`NA`.
+`--file=` in `commandArgs()`; otherwise `NA`. rstudioapi was dropped, to
+avoid another Suggests entry; editor-run code can pass `script =`.
 
 At render time, figkit warns (collected, then de-duplicated) if:
 * the script's current mtime is newer than `created` (a stale panel), or
-* `ggplot2` major.minor differs between when the panel was saved and now.
+* the `ggplot2` **major** version differs between when the panel was saved
+  and now, as the brief asks.
 
 ---
 
 ## 11. Caching
 
-* Location: `.figcache/` next to the figure script (`getwd()` by default),
-  set with `options(figkit.cache = "path" | FALSE)`.
+* **[decided] The disk cache is opt-in.** It turns on with
+  `fig_use_cache(".figcache")` or `options(figkit.cache = dir)`; the memory
+  cache is always on. R packages must not write into the working directory
+  unasked (CRAN policy; tests and examples would otherwise leave
+  `.figcache/` behind). The example project calls `fig_use_cache()`.
 * **What is cached:** the built `gtable` from `ggplotGrob()`, saved as
   `<key>.rds`. Building is the expensive step; drawing is cheap. A
   session-level memory cache sits in front of the disk.
-* **Key** = `rlang::hash(list(source_key, w, h, style_hash, colour_map,
-  priority, align_pad, figkit_version, ggplot2_version, device_fonts))`,
-  where `source_key` is:
+* **Key** = `rlang::hash(list(source_key, style_hash, colour_map,
+  priority, device_type, figkit_version, ggplot2_version))`.
+  **[decided] Panel size is *not* in the key.** The built gtable is
+  size-independent: plot areas are `null` units, and text and lines are
+  absolute. Resizing a panel therefore only redraws it, which keeps the
+  Stage 2 canvas fast. `device_type` (`systemfonts` for ragg/svglite,
+  `cairo` for PDF) is included because text metrics can differ slightly
+  between font back-ends. `source_key` is:
   * rds: normalised path + `file.mtime` + `file.size`
   * targets ref: the target's metadata `data` hash
-  * in-memory ggplot: `rlang::hash()` of the object with `plot_env` removed
-    (the environment can be huge and unstable). Limitation: changes that
-    only live inside closure environments are not seen. `fig_cache_clear()`
-    exists for that case.
+  * in-memory ggplot: a hash of its properties and layer fields, skipping
+    `plot_env`, the layer fields that `ggplot_build()` mutates in place
+    (`computed_*`, `super`), and the environments of quosures and formulas
+    (`aes()` mappings and `formula = y ~ x` capture the calling environment,
+    whose serialised content changes whenever any local variable does).
+    Expressions are hashed instead. Limitation: changes that only live
+    inside closure environments are not seen. `fig_cache_clear()` exists for
+    that case.
 * Alignment padding is applied *after* the cached build, as a cheap gtable
   edit, so one panel joining an align group does not invalidate its cache.
 * `.figcache/` is added to `.gitignore` and `.Rbuildignore` by
@@ -343,12 +378,10 @@ plot (panel) areas line up.
   by `T - y_i - top_i`. Do the same for bottom (`y_i + h_i - bottom_i`, min),
   and for left/right in column groups. Padding is added as extra rows or
   columns of absolute height, so panels at different `y` still line up.
-* **[open] Direction.** The proposal is that the group name decides it:
-  `"row*"` aligns top and bottom edges, `"col*"` aligns left and right edges,
-  and any other name aligns both. The alternative is separate arguments,
-  `align_row =` / `align_col =`, so one panel can be in both a row group and
-  a column group. **I prefer the separate arguments** because they need no
-  naming magic. I would keep `align =` as shorthand for `align_row`.
+* **[decided, user-approved] Direction** comes from separate arguments:
+  `align_row =` aligns top and bottom edges and `align_col =` aligns left
+  and right edges, so one panel can belong to a row group and a column group
+  at once. `align =` is shorthand for `align_row`.
 * Documented limitations: it aligns the outer panel area only, not
   individual facet panels; legends on the aligned side add to the margin, so
   plot areas line up but the content shrinks; and it does not equalise

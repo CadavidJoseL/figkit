@@ -33,6 +33,7 @@ Imports:
 Suggests:
     knitr,
     magick,
+    pdftools,
     png,
     rmarkdown,
     targets,
