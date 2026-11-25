@@ -69,7 +69,10 @@ fig_export(fig, "fig1.pdf")    # also .png / .tiff / .jpg (ragg) and .svg (svgli
   legend once, as its own element, and removes it from the panels.
 - **Annotations.** `add_line()`, `add_arrow()`, `add_rect()`, and
   `add_scalebar()` for images (its length follows the pixel size).
-- **Images.** Rasters and rasterised PDFs are placed at true size, with the
+- **Images.** PNG, JPEG and TIFF (8/16-bit, multi-page with `page =`)
+  keep their aspect ratio: give `w` or `h`, or both with `fit = "contain"`
+  or `"cover"`. `crop =` trims pixels; `tag_colour = "white"` for dark
+  micrographs. Rasters and rasterised PDFs are placed at true size, with the
   effective DPI reported.
 - **Provenance.** `fig_save_panel()` records the producing script. figkit
   warns when a panel is stale.

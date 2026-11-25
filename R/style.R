@@ -131,17 +131,19 @@ first_font <- function(x) {
 #' @param face Font face.
 #' @param family Font family (defaults to the style's family).
 #' @param offset `c(dx, dy)` in mm from the panel's top-left corner (y down).
+#' @param colour Tag colour. Elements can override it with `tag_colour`.
 #' @return An object of class `figkit_tag_style`.
 #' @export
 fig_tag_style <- function(type = c("A", "a", "1", "none"), size = 8,
-                          face = "bold", family = NULL, offset = c(0, 0)) {
+                          face = "bold", family = NULL, offset = c(0, 0),
+                          colour = "black") {
   type <- rlang::arg_match(type)
   check_number(size)
   if (!is.numeric(offset) || length(offset) != 2) {
     cli::cli_abort("{.arg offset} must be a numeric vector of length 2.")
   }
   structure(list(type = type, size = size, face = face, family = family,
-                 offset = offset), class = "figkit_tag_style")
+                 offset = offset, colour = colour), class = "figkit_tag_style")
 }
 
 #' @export

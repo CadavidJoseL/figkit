@@ -14,6 +14,12 @@ add_image(
   h = NA,
   tag = FALSE,
   tag_offset = NULL,
+  tag_colour = NULL,
+  fit = c("contain", "cover", "stretch"),
+  hjust = 0.5,
+  vjust = 0.5,
+  crop = NULL,
+  page = 1,
   density = 300,
   interpolate = FALSE
 )
@@ -38,6 +44,21 @@ offset for this element. Tags are drawn with their top-left corner at
 the element's top-left corner plus the offset (y down), so a negative
 \code{dx} puts the tag outside the box, to its left.}
 
+\item{tag_colour}{Colour of this element's tag (default: the tag style's
+colour). Use \code{"white"} for a tag inside a dark micrograph.}
+
+\item{fit}{\code{"contain"}, \code{"cover"} or \code{"stretch"}; see Details.}
+
+\item{hjust, vjust}{Where the image sits in its box (\code{"contain"}), or which
+part is kept (\code{"cover"}): \code{0} = left / top, \code{0.5} = centre, \code{1} = right /
+bottom.}
+
+\item{crop}{Pixels to remove from each side before placing,
+\code{c(left, top, right, bottom)}. The aspect ratio and the effective DPI are
+those of the cropped image.}
+
+\item{page}{Page of a multi-page TIFF or PDF.}
+
 \item{density}{Rasterisation density (dpi) for PDF files.}
 
 \item{interpolate}{Passed to \code{\link[grid:grid.raster]{grid::rasterGrob()}}.}
@@ -46,7 +67,26 @@ the element's top-left corner plus the offset (y down), so a negative
 The modified figure.
 }
 \description{
-Images are placed at their true size. If only one of \code{w} or \code{h} is given,
-the other follows from the image's aspect ratio. Reading images needs the
-\pkg{magick} package; PDFs also need \pkg{pdftools}.
+Images are placed at their true size and keep their aspect ratio. Give
+only \code{w} or only \code{h} and the other follows from the image. If you give
+both, \code{fit} decides what happens when the box has a different shape:
+\code{"contain"} (default) fits the whole image inside the box, \code{"cover"} fills
+the box and crops the overflowing edges, and \code{"stretch"} distorts the
+image (and \code{\link[=fig_check]{fig_check()}} reports it).
+}
+\details{
+Reading images needs the \pkg{magick} package; PDFs also need
+\pkg{pdftools}. PNG, JPEG and TIFF (8- and 16-bit, greyscale or colour,
+multi-page) are supported; 32-bit floating-point TIFFs are not. Pixel
+values are never changed: adjust brightness and contrast before export,
+where it can be documented.
+}
+\examples{
+\dontrun{
+figure(183, 60) |>
+  add_image("cells.tif", id = "cells", x = 2, y = 2, w = 60, tag = TRUE,
+            tag_colour = "white") |>
+  add_image("stack.tif", id = "dapi", x = 64, y = 2, w = 40, h = 40,
+            fit = "cover", page = 2, crop = c(100, 0, 100, 0))
+}
 }

@@ -9,7 +9,8 @@ fig_tag_style(
   size = 8,
   face = "bold",
   family = NULL,
-  offset = c(0, 0)
+  offset = c(0, 0),
+  colour = "black"
 )
 }
 \arguments{
@@ -23,6 +24,8 @@ fig_tag_style(
 \item{family}{Font family (defaults to the style's family).}
 
 \item{offset}{\code{c(dx, dy)} in mm from the panel's top-left corner (y down).}
+
+\item{colour}{Tag colour. Elements can override it with \code{tag_colour}.}
 }
 \value{
 An object of class \code{figkit_tag_style}.

@@ -19,7 +19,8 @@ add_panel(
   align = NULL,
   colours = c("apply", "keep"),
   priority = NULL,
-  theme = c("style", "own")
+  theme = c("style", "own"),
+  tag_colour = NULL
 )
 }
 \arguments{
@@ -61,6 +62,9 @@ setting.}
 \item{theme}{\code{"style"} to give this panel the style's \code{theme} (if it has
 one, see \code{\link[=fig_style]{fig_style()}}), or \code{"own"} to keep the panel's own look. Font
 sizes and line widths still come from the style.}
+
+\item{tag_colour}{Colour of this element's tag (default: the tag style's
+colour).}
 }
 \value{
 The modified figure.

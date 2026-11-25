@@ -179,7 +179,8 @@ assemble_grob <- function(fig, built) {
       y = mm(H - b[["y"]] - off[2]),
       hjust = 0, vjust = 1, name = paste0("tag_", id),
       gp = grid::gpar(fontsize = tag_style$size, fontface = tag_style$face,
-                      fontfamily = tag_style$family %||% fig$style$family)
+                      fontfamily = tag_style$family %||% fig$style$family,
+                      col = fig$elements[[id]]$tag_colour %||% tag_style$colour %||% "black")
     )
   }
   grid::gTree(

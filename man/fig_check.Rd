@@ -20,7 +20,7 @@ A data frame (class \code{figkit_check}) with columns \code{id}, \code{check},
 }
 \description{
 Builds the figure (using the cache) and reports:
-text smaller than the journal (or style) minimum; images below the
+text smaller than the journal (or style) minimum; stretched images; images below the
 required resolution; elements outside the page; overlapping panels and
 images; a page width that matches none of the journal's column widths;
 the same group shown in different colours in different panels; levels

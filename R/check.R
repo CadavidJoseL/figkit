@@ -1,7 +1,7 @@
 #' Check a figure for common problems
 #'
 #' Builds the figure (using the cache) and reports:
-#' text smaller than the journal (or style) minimum; images below the
+#' text smaller than the journal (or style) minimum; stretched images; images below the
 #' required resolution; elements outside the page; overlapping panels and
 #' images; a page width that matches none of the journal's column widths;
 #' the same group shown in different colours in different panels; levels
@@ -58,6 +58,16 @@ fig_check <- function(fig, journal = fig$journal, script = NULL) {
     if (it$type == "image" && it$dpi < min_dpi - 0.5) {
       add(it$id, "image_dpi", "warning", sprintf(
         "Effective resolution is %.0f dpi; %g dpi is required.", it$dpi, min_dpi
+      ))
+    }
+  }
+
+  # Image aspect ratio (only fit = "stretch" can distort)
+  for (it in items) {
+    if (it$type == "image" && abs(it$distortion) > 0.01) {
+      add(it$id, "image_aspect", "warning", sprintf(
+        "Image is stretched: its aspect ratio is off by %.0f%% (fit = \"stretch\").",
+        100 * abs(it$distortion)
       ))
     }
   }

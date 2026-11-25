@@ -90,6 +90,8 @@ append_element <- function(fig, el, call = rlang::caller_env()) {
 #' @param priority `"style"` (shared style wins) or `"panel"` (the panel's
 #'   own theme wins and the style only fills gaps). Defaults to the style's
 #'   setting.
+#' @param tag_colour Colour of this element's tag (default: the tag style's
+#'   colour).
 #' @param theme `"style"` to give this panel the style's `theme` (if it has
 #'   one, see [fig_style()]), or `"own"` to keep the panel's own look. Font
 #'   sizes and line widths still come from the style.
@@ -99,7 +101,7 @@ add_panel <- function(fig, source, id, x, y, w, h, tag = NULL,
                       tag_offset = NULL,
                       align_row = NULL, align_col = NULL, align = NULL,
                       colours = c("apply", "keep"), priority = NULL,
-                      theme = c("style", "own")) {
+                      theme = c("style", "own"), tag_colour = NULL) {
   check_figure(fig)
   check_string(id)
   check_number(x)
@@ -117,7 +119,7 @@ add_panel <- function(fig, source, id, x, y, w, h, tag = NULL,
     "panel", id, x, y, w, h,
     source = source, tag = normalise_tag(tag), align_row = align_row,
     align_col = align_col, colours = colours, priority = priority,
-    theme = theme,
+    theme = theme, tag_colour = tag_colour,
     tag_offset = check_offset(tag_offset)
   )
   append_element(fig, el)
@@ -125,21 +127,51 @@ add_panel <- function(fig, source, id, x, y, w, h, tag = NULL,
 
 #' Add a raster image (or rasterised PDF)
 #'
-#' Images are placed at their true size. If only one of `w` or `h` is given,
-#' the other follows from the image's aspect ratio. Reading images needs the
-#' \pkg{magick} package; PDFs also need \pkg{pdftools}.
+#' Images are placed at their true size and keep their aspect ratio. Give
+#' only `w` or only `h` and the other follows from the image. If you give
+#' both, `fit` decides what happens when the box has a different shape:
+#' `"contain"` (default) fits the whole image inside the box, `"cover"` fills
+#' the box and crops the overflowing edges, and `"stretch"` distorts the
+#' image (and [fig_check()] reports it).
+#'
+#' Reading images needs the \pkg{magick} package; PDFs also need
+#' \pkg{pdftools}. PNG, JPEG and TIFF (8- and 16-bit, greyscale or colour,
+#' multi-page) are supported; 32-bit floating-point TIFFs are not. Pixel
+#' values are never changed: adjust brightness and contrast before export,
+#' where it can be documented.
 #'
 #' @inheritParams add_panel
 #' @param path Path to a `.png`, `.jpg`, `.tif(f)` or `.pdf` file.
 #' @param w,h Size in mm; give at least one.
 #' @param tag Images are not tagged by default; use `TRUE` for an automatic
 #'   tag or a string for a literal one.
+#' @param tag_colour Colour of this element's tag (default: the tag style's
+#'   colour). Use `"white"` for a tag inside a dark micrograph.
+#' @param fit `"contain"`, `"cover"` or `"stretch"`; see Details.
+#' @param hjust,vjust Where the image sits in its box (`"contain"`), or which
+#'   part is kept (`"cover"`): `0` = left / top, `0.5` = centre, `1` = right /
+#'   bottom.
+#' @param crop Pixels to remove from each side before placing,
+#'   `c(left, top, right, bottom)`. The aspect ratio and the effective DPI are
+#'   those of the cropped image.
+#' @param page Page of a multi-page TIFF or PDF.
 #' @param density Rasterisation density (dpi) for PDF files.
 #' @param interpolate Passed to [grid::rasterGrob()].
 #' @return The modified figure.
 #' @export
+#' @examples
+#' \dontrun{
+#' figure(183, 60) |>
+#'   add_image("cells.tif", id = "cells", x = 2, y = 2, w = 60, tag = TRUE,
+#'             tag_colour = "white") |>
+#'   add_image("stack.tif", id = "dapi", x = 64, y = 2, w = 40, h = 40,
+#'             fit = "cover", page = 2, crop = c(100, 0, 100, 0))
+#' }
 add_image <- function(fig, path, id, x, y, w = NA, h = NA, tag = FALSE,
-                      tag_offset = NULL, density = 300, interpolate = FALSE) {
+                      tag_offset = NULL, tag_colour = NULL,
+                      fit = c("contain", "cover", "stretch"), hjust = 0.5,
+                      vjust = 0.5, crop = NULL, page = 1, density = 300,
+                      interpolate = FALSE) {
   check_figure(fig)
   check_string(path)
   check_string(id)
@@ -147,8 +179,18 @@ add_image <- function(fig, path, id, x, y, w = NA, h = NA, tag = FALSE,
   check_number(y)
   check_number(w, allow_na = TRUE)
   check_number(h, allow_na = TRUE)
+  check_number(hjust)
+  check_number(vjust)
+  check_number(page)
+  fit <- rlang::arg_match(fit)
   if (is.na(w) && is.na(h)) {
     cli::cli_abort("Give at least one of {.arg w} or {.arg h} for image {.val {id}}.")
+  }
+  if (!is.null(crop) &&
+      (!is.numeric(crop) || length(crop) != 4 || anyNA(crop) || any(crop < 0))) {
+    cli::cli_abort(
+      "{.arg crop} must be 4 non-negative pixel counts: c(left, top, right, bottom)."
+    )
   }
   ext <- file_ext(path)
   if (!ext %in% c("png", "jpg", "jpeg", "tif", "tiff", "pdf")) {
@@ -158,7 +200,9 @@ add_image <- function(fig, path, id, x, y, w = NA, h = NA, tag = FALSE,
   el <- new_fig_element(
     "image", id, x, y, w, h,
     path = path, tag = tag, density = density, interpolate = interpolate,
-    w_given = w, h_given = h, tag_offset = check_offset(tag_offset)
+    w_given = w, h_given = h, tag_offset = check_offset(tag_offset),
+    tag_colour = tag_colour, fit = fit, hjust = hjust, vjust = vjust,
+    crop = crop, page = page
   )
   if (file.exists(path)) el <- resolve_image_size(el)
   append_element(fig, el)

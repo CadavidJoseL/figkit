@@ -305,6 +305,27 @@ panels.
 * **[decided, user-approved]** magick is required for all images. There is
   one code path and no png fallback. PDFs also need `pdftools` (a magick
   backend).
+* **[decided] The aspect ratio is never changed silently.** With both `w`
+  and `h` given, `fit` decides: `"contain"` (default) draws the whole image
+  inside the box, placed by `hjust`/`vjust`; `"cover"` fills the box and
+  crops the overflowing axis (which part is kept also follows
+  `hjust`/`vjust`); `"stretch"` distorts, and `fig_check()` warns
+  (`image_aspect`) when the ratio is off by more than 1%. The item's box (used
+  for tags, bounds, overlap, scale bars and `fig_info()`) is the **drawn**
+  image, not the requested frame; the frame is kept as `item$frame`.
+* `crop = c(left, top, right, bottom)` in pixels is applied first, so the
+  aspect ratio and effective DPI are those of the cropped image. `page`
+  picks a page of a multi-page TIFF/PDF. Both are part of the image cache
+  key. Bad crops or pages fail at `add_image()` time when the file exists.
+* 8/16-bit greyscale and colour TIFFs, PNG and JPEG read through magick.
+  32-bit float TIFFs cannot be read by ImageMagick; figkit gives an error
+  that says how to convert them rather than adding a dependency (the `tiff`
+  package) for a rare case.
+* **[decided] figkit never changes pixel values** (no contrast stretching or
+  LUTs): intensity adjustments belong in the image-processing step where
+  they can be documented, as journals require.
+* Tags on dark images: `tag_colour` per element (and `fig_tag_style(colour
+  = )` for the default), usually with `tag_offset = c(1, 1)` to sit inside.
 
 ---
 

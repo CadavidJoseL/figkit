@@ -117,7 +117,10 @@ fig <- figure(width = 183, height = 70, style = my_style) |>
   different `y` and have different axis titles. `align_col` lines up left
   and right edges.
 * `add_image()` places raster images (or rasterised PDFs) at true size,
-  keeping the aspect ratio when only `w` or `h` is given.
+  keeping the aspect ratio when only `w` or `h` is given. With both, `fit`
+  chooses `"contain"` (whole image inside the box, the default), `"cover"`
+  (fill the box, crop the edges) or `"stretch"` (which `fig_check()` flags).
+  `crop`, `page` (multi-page TIFFs) and `tag_colour` help with micrographs.
 
 ## 4. Check and export
 
