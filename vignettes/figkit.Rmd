@@ -147,13 +147,26 @@ the script editable by a program as well as by you:
 fig_app("fig1.R")
 ```
 
-opens an interactive canvas (a Shiny app). Drag elements, resize them with
-their handles, nudge them with the arrow keys, or type numbers in the side
-panel. Each edit rewrites **only the numbers** of that element's call in
-`fig1.R`, so comments and formatting stay as they are, and the figure is
-redrawn from the script. Edits in your editor show up on the canvas too.
-`fig_export()` calls in the script do nothing while the app runs it, so
-your exported files only change when you run the script yourself.
+opens an interactive canvas (a Shiny app). On it you can:
+
+* drag elements, resize them with their handles, nudge them with the arrow
+  keys, or type numbers in the side panel;
+* select several (Shift-click, or drag a box on the page) and move, align or
+  distribute them, or line up their plot areas as a row or a column (this
+  writes `align_row` / `align_col`);
+* add panels (`.rds` files), images, text, arrows, lines, boxes and a
+  panel's legend from the **Add** menu, and delete elements;
+* resize the page by dragging its corner, and show the journal's column
+  widths and a margin as guides;
+* press **Export** to run the script's own `fig_export()` calls, or export
+  to another file.
+
+Each edit rewrites only the text it must in `fig1.R` (one number, one
+argument, or one `add_*()` call), so comments and formatting stay as they
+are, and the figure is redrawn from the script. Edits in your editor show
+up on the canvas too. `fig_export()` calls in the script do nothing while
+the app re-runs it after an edit, so your exported files only change when
+you press Export or run the script yourself.
 
 The same rewriting is available as a function. `fig_locate()` finds each
 number in the script and `fig_patch()` changes it:

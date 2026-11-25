@@ -30,6 +30,8 @@ fig_export <- function(fig, file, dpi = 300, bg = NULL, ...) {
     return(invisible(file))
   }
   render_to_file(fig, file, dpi = dpi, bg = bg, ...)
+  # the canvas app's Export button reports what the script wrote
+  if (!is.null(export_log$files)) export_log$files <- c(export_log$files, file)
   invisible(file)
 }
 

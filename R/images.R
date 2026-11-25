@@ -126,7 +126,7 @@ build_image <- function(el) {
     height = grid::unit(1, "npc"), interpolate = el$interpolate
   )
   list(type = "image", id = el$id, box = d, frame = el_box(el), grob = grob,
-       dpi = dpi, px = c(w = win[["w"]], h = win[["h"]]), fit = fit,
+       dpi = dpi, px = c(w = win[["w"]], h = win[["h"]]), window = win, fit = fit,
        distortion = distortion, kind = im$kind, source = el$path,
        warnings = character())
 }

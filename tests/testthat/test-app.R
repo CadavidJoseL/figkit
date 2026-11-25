@@ -44,10 +44,14 @@ test_that("canvas_state() describes elements and their editable numbers", {
   ))
   f <- file.path(dir, "fig.R")
   res <- figkit:::load_script_figure(f, wd = dir)
-  png <- file.path(dir, "render.png")
-  st <- figkit:::canvas_state(res$fig, f, "fig", png, dpi = 100, wd = dir)
-  expect_true(file.exists(png))
+  layers <- withr::local_tempdir()
+  st <- figkit:::canvas_state(res$fig, f, "fig", layers, dpi = 100, wd = dir)
   expect_equal(c(st$width, st$height), c(120, 60))
+  expect_true(st$page_editable)
+  # one layer per element plus one per tag, all rendered
+  ids <- vapply(st$layers, `[[`, "", "id")
+  expect_setequal(ids, c("a", "b", "lab", "r", "tag:a", "tag:b"))
+  expect_true(all(file.exists(file.path(layers, vapply(st$layers, `[[`, "", "file")))))
   ids <- vapply(st$elements, `[[`, "", "id")
   expect_equal(ids, c("a", "b", "lab", "r"))
   a <- st$elements[[1]]
@@ -62,6 +66,35 @@ test_that("canvas_state() describes elements and their editable numbers", {
   expect_true(r$movable)
   expect_false(r$resizable)
   expect_equal(r$args$w, "locked")
+  expect_equal(lab$args$label, "literal")
+  expect_true(a$deletable)
+  expect_named(a$area, c("x", "y", "w", "h"))
+  expect_gt(a$area$x, 2)
+})
+
+test_that("moving an element reuses its layer; resizing redraws it", {
+  dir <- app_project()
+  f <- file.path(dir, "fig.R")
+  fig <- figkit:::load_script_figure(f, wd = dir)$fig
+  layers <- withr::local_tempdir()
+  state <- function(fig) {
+    st <- figkit:::canvas_state(fig, f, "fig", layers, dpi = 100, wd = dir)
+    stats::setNames(st$layers, vapply(st$layers, `[[`, "", "id"))
+  }
+  l0 <- state(fig)
+  moved <- fig
+  moved$elements$b$x <- 65
+  moved$elements$lab$y <- 40
+  l1 <- state(moved)
+  expect_equal(l1$b$file, l0$b$file)
+  expect_equal(l1$b$x - l0$b$x, 5)
+  expect_equal(l1$lab$file, l0$lab$file)
+  expect_equal(l1$`tag:b`$file, l0$`tag:b`$file)
+  resized <- fig
+  resized$elements$b$w <- 30
+  l2 <- state(resized)
+  expect_false(l2$b$file == l0$b$file)
+  expect_equal(l2$a$file, l0$a$file)
 })
 
 test_that("the app server patches the script, re-renders and undoes", {
@@ -86,6 +119,74 @@ test_that("the app server patches the script, re-renders and undoes", {
     expect_equal(rv$dpi, 200)
   })
   expect_false(file.exists(file.path(dir, "out.png")))
+})
+
+test_that("the app server adds, edits, groups and deletes elements", {
+  skip_if_not_installed("shiny")
+  dir <- app_project()
+  f <- file.path(dir, "fig.R")
+  original <- readLines(f)
+  shiny::testServer(figkit:::app_server(normalizePath(f, winslash = "/"), NULL, dir), {
+    session$flushReact()
+    # add a text and an arrow; each gets a fresh id and is selected
+    session$setInputs(fk_add = list(type = "text", x = 10, y = 20, label = "New"))
+    expect_true(any(grepl("add_text(\"New\", id = \"label\", x = 10, y = 20)", readLines(f), fixed = TRUE)))
+    session$setInputs(fk_add = list(type = "arrow", x = 1, y = 2, xend = 3, yend = 4))
+    expect_true(any(grepl("add_arrow(id = \"arrow\", x = 1, y = 2, xend = 3, yend = 4)", readLines(f), fixed = TRUE)))
+    expect_true("arrow" %in% names(rv$fig$elements))
+    # several elements in one undo step
+    n_undo <- length(rv$undo)
+    session$setInputs(fk_edits = list(edits = list(
+      list(id = "a", values = list(y = 3)), list(id = "b", values = list(y = 3))
+    )))
+    expect_equal(length(rv$undo), n_undo + 1)
+    expect_equal(c(rv$fig$elements$a$y, rv$fig$elements$b$y), c(3, 3))
+    # other arguments, the alignment group and the page size
+    session$setInputs(fk_set = list(ids = list("label"), values = list(label = "Renamed", size = 6)))
+    expect_equal(rv$fig$elements$label$label, "Renamed")
+    expect_equal(rv$fig$elements$label$size, 6)
+    session$setInputs(fk_set = list(ids = list("a", "b"), values = list(align_row = "row1")))
+    expect_equal(rv$fig$elements$b$align_row, "row1")
+    session$setInputs(fk_set = list(ids = list("a"), values = list(), remove = list("align_row")))
+    expect_null(rv$fig$elements$a$align_row)
+    session$setInputs(fk_set = list(page = TRUE, values = list(width = 130.04)))
+    expect_equal(rv$fig$width, 130)
+    # delete; an error leaves the script as it was
+    session$setInputs(fk_delete = list(ids = list("arrow", "label")))
+    expect_false(any(c("arrow", "label") %in% names(rv$fig$elements)))
+    before <- readLines(f)
+    session$setInputs(fk_delete = list(ids = list("nope")))
+    expect_equal(readLines(f), before)
+    # undo everything
+    while (length(rv$undo)) session$setInputs(fk_undo = runif(1))
+    expect_equal(readLines(f), original)
+  })
+})
+
+test_that("the Export button runs the script's exports or writes a chosen file", {
+  dir <- app_project()
+  f <- file.path(dir, "fig.R")
+  res <- figkit:::run_script_exports(f, wd = dir)
+  expect_null(res$error)
+  expect_equal(res$files, "out.png")
+  expect_true(file.exists(file.path(dir, "out.png")))
+  expect_null(figkit:::export_log$files)
+  fig <- figkit:::load_script_figure(f, wd = dir)$fig
+  res <- figkit:::export_from_app(fig, "sub/fig.svg", 300, dir)
+  expect_null(res$error)
+  expect_true(file.exists(file.path(dir, "sub", "fig.svg")))
+  expect_match(figkit:::export_from_app(fig, "fig.bmp", 300, dir)$error, "Unsupported")
+  expect_equal(figkit:::default_export_path(f, dir), "fig.pdf")
+})
+
+test_that("project_files() lists panels and images under the working directory", {
+  dir <- app_project()
+  dir.create(file.path(dir, "img"))
+  file.create(file.path(dir, "img", c("a.png", "b.TIF", "c.txt")))
+  dir.create(file.path(dir, ".git"))
+  file.create(file.path(dir, ".git", "x.rds"))
+  expect_equal(figkit:::project_files(dir, "panel"), "p.rds")
+  expect_equal(figkit:::project_files(dir, "image"), c("img/a.png", "img/b.TIF"))
 })
 
 test_that("fig_export() writes nothing in app mode", {

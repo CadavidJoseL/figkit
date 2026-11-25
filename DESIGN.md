@@ -590,11 +590,9 @@ good render.
   are preserved. Edits are applied right to left so positions stay valid.
 
 **Canvas behaviour.**
-* The page is drawn from one PNG render of the whole figure (so it always
-  shows the true result: alignment, tags, legends). Elements are transparent
-  overlays positioned by their *script* geometry. While dragging, the
-  element's part of the render moves with the pointer and its old place is
-  covered; the true render arrives after the drop.
+* The page is drawn from per-element PNG layers (see "Stage 2.1" below;
+  the first version used one PNG of the whole page). Elements are
+  transparent overlays positioned by their *script* geometry.
 * Snapping (toggle): a 1 mm grid, plus edges and centres of other elements
   and the page within 1.5 mm, with guide lines. Arrow keys nudge 0.5 mm
   (Shift: 5 mm). Several nudges are batched into one edit.
@@ -629,3 +627,108 @@ drag (`xend`/`yend` only), undo restoring the file byte for byte, external
 edits reloading the canvas, and `fig_check()` results updating live.
 Automated tests cover the server (`shiny::testServer`), patching and script
 loading; the JavaScript has no automated tests yet.
+
+## 19. Stage 2.1: a canvas you can lay a figure out with
+
+Goal: a minimal version labmates can use for a whole figure without
+touching coordinates by hand. Same principle as Stage 2: every action is a
+small text edit of the script, then a re-run.
+
+**[decided] Per-element layers instead of one page render.**
+`render_layers()` (R/layers.R) draws each element, and each tag, into its
+own transparent PNG covering its box plus a bleed (2 mm; 3 mm for lines so
+arrow heads fit), rounded up to whole pixels at the canvas DPI. The file is
+named by a hash of everything that determines its pixels **except its
+position on the page**:
+* panels: the styled gtable's cache key plus the alignment padding;
+* images: file (path, mtime, size), page, crop, density, shown pixel window;
+* text and lines: content, style and the anchor relative to the box; rects:
+  style (size is in every key); legends: the legend grob;
+* scale bars: their absolute geometry (they follow their image anyway);
+* every key also has the box size, DPI, pixel size and figkit version.
+So a move redraws nothing: the server sends a state whose layer files are
+unchanged, and the browser only moves `<img>` elements. A resize redraws
+that one element (and panels in its alignment group, whose padding
+changes). Layers are drawn by pushing a page-sized viewport offset so the
+layer's corner is the device's corner, which reuses the page grobs of
+`assemble_grob()` (now split into `element_grobs()` / `tag_grobs()`).
+Old layer files are pruned once there are more than 400.
+
+**[decided] Edits are shown before the server answers.** The canvas moves
+or stretches the element's layers (and its tag and scale bars) while
+dragging, and on drop keeps that geometry in its local copy of the state
+until the server's state arrives, so a second edit starts from the dropped
+position and nothing jumps back. A failed edit is reported and the server
+re-sends the true state.
+
+**[decided] Structural script edits** (R/script_edit.R, internal):
+* `script_calls()` replaces the per-call parsing of `fig_locate()`: every
+  `figure()` / `add_*()` call with **all** its arguments matched to the
+  function's formals the way R does (exact name, unique prefix, then
+  position; a piped call's first formal is the pipe's left-hand side). So
+  `add_text("A", 5, 6, id = "t")` and `figure(183, 120)` are now
+  patchable. Parsing uses an index of the parse data (about 0.1 s for the
+  test scripts, was 0.4 s).
+* `script_set_args()` replaces, inserts (after the call's last argument) or
+  removes (with its comma) any literal argument: labels, text size,
+  `align_row` / `align_col`, and `figure(width, height)` for page resizing.
+* `script_add_call()` appends ` |>` and the new call (on its own line,
+  indented like the chain) to the **last** top-level assignment to the
+  figure object. A trailing comment stays on its line after the new `|>`.
+* `script_delete_call()` only deletes links of a pipe chain. If the call
+  has lines of its own they are removed (with the pipe leading to it when
+  it is the last link); otherwise the text from the end of the pipe's
+  left-hand side to the end of the call is removed. The canvas also deletes
+  scale bars on a deleted image and legends from a deleted panel, after a
+  confirmation listing them.
+* New ids come from the file name (`umap.rds` -> `umap`) or the type
+  (`label`, `arrow`, `box`, ...), with `_2`, `_3` suffixes when taken. New
+  elements are placed at the page centre and selected.
+* Every change runs as one undo step; if it fails part-way the script is
+  restored before the error is shown.
+
+**Multi-selection, align and distribute.** Shift-click toggles, dragging on
+empty page draws a selection box (intersecting elements are selected).
+Moving or nudging a selection sends one `fk_edits` message, patched as one
+undo step. Align uses the selection's bounding box (left / centre / right,
+top / middle / bottom); distribute (3+) keeps the outermost elements and
+makes the gaps equal. Both use the canvas boxes (the drawn box for text,
+the line's bounding box for lines). Locked elements stay put. "Line up plot
+areas" writes a shared `align_row` / `align_col` (reusing a group one of
+them already has, else `row1`, `row2`, ...; `align = ` is removed so it
+cannot shadow `align_row`).
+
+**Page, guides, plot areas.** The page's right/bottom edge and corner
+resize `figure(width, height)` (only when both are literal), snapping to
+the grid and to the journal's column widths. "Guides" shows the journal's
+column widths (from `fig_journals()`, so only when the figure has a
+journal) and a margin; the margin is a canvas setting only, not written to
+the script. Both are snap targets while shown. "Plot areas" outlines each
+panel's block of panel cells after alignment padding (from
+`panel_margins()`), coloured by alignment group, so it is visible whether
+plot areas really line up.
+
+**Export.** The canvas never exports on its own (see Stage 2). The Export
+menu either runs the script outside app mode, so its own `fig_export()`
+calls write their files (`fig_export()` records them in `export_log`, and
+the app lists them), or exports the current figure to a path you type
+(relative to `wd`; format from the extension) without changing the script.
+
+**Measured** (the image test figure, warm): a move re-renders no layer and
+the state comes back in about 0.35 s (re-running the script about 0.25 s,
+building with the caches about 0.4 s, parsing 0.1 s, checks 0.2 s, partly
+overlapping); the canvas shows the moved element immediately either way.
+
+**Verified in a browser** (Stage 2.1 commit): move without jump, undo,
+shift-click and box selection, align top, distribute (wrote `x = 67`),
+Add > Text and label editing, Delete with confirmation (the script returns
+to its previous text), Add > Panel with the file picker, Guides and Plot
+areas, "As a row" (wrote `align_row = "row1"` to both and the plot areas
+lined up), page corner drag (wrote `figure(width = 177, height = 100)`),
+Export (script exports listed) and Export as (SVG of the new size), group
+nudge (one edit for two images), panel resize (stretched preview, then the
+new layer).
+
+**Not yet:** adding scale bars from the canvas (they need the pixel size),
+editing other arguments (colours, fit, tag offsets), copy/paste, keyboard
+shortcuts for align, and automated tests of the JavaScript.

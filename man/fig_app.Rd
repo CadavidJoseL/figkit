@@ -28,23 +28,28 @@ Called for its side effect; returns when the app is closed.
 }
 \description{
 Opens a Shiny app that shows the figure built by \code{file}. Elements can be
-selected, dragged, resized (corner and edge handles) and nudged with the
-arrow keys (0.5 mm; Shift for 5 mm). Every edit rewrites only that
-element's numbers in the script with \code{\link[=fig_patch]{fig_patch()}}, and the figure is
-re-rendered from the script, so \strong{the script stays the source of truth}:
-you can keep it open in your editor, and the canvas reloads when the file
-changes.
+selected (Shift-click or drag a box to select several), dragged, resized
+(corner and edge handles), nudged with the arrow keys (0.5 mm; Shift for
+5 mm), aligned and distributed, added (panels from \code{.rds} files, images,
+text, lines, arrows, boxes, legends) and deleted. The page can be resized
+by dragging its corner. Every edit rewrites only the text it must in the
+script, and the figure is re-rendered from the script, so \strong{the script
+stays the source of truth}: you can keep it open in your editor, and the
+canvas reloads when the file changes.
 }
 \details{
 The script is run in a fresh environment with the working directory
 \code{wd}. While the app runs it, \code{\link[=fig_export]{fig_export()}} writes nothing, so exported
-files are only updated when you run the script yourself.
+files are only updated when you press \strong{Export} (which runs the script's
+own \code{fig_export()} calls, or exports to a file you name) or run the
+script yourself.
 
 Snapping (toggle in the toolbar) uses a 1 mm grid and the edges and
-centres of the page and other elements. Undo/redo (also Ctrl+Z / Ctrl+Y)
-restore earlier versions of the script. Images placed by only \code{w} or \code{h}
-keep their aspect ratio. Elements whose geometry is not literal numbers,
-and scale bars (which follow their image), are locked.
+centres of the page and other elements, plus the column and margin guides
+when they are shown. Undo/redo (also Ctrl+Z / Ctrl+Y) restore earlier
+versions of the script. Images placed by only \code{w} or \code{h} keep their aspect
+ratio. Elements whose geometry is not literal numbers, and scale bars
+(which follow their image), are locked.
 }
 \examples{
 \dontrun{

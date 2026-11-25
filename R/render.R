@@ -145,6 +145,19 @@ assemble_grob <- function(fig, built) {
       gp = grid::gpar(fill = fig$background, col = NA)
     )
   }
+  children <- c(children, element_grobs(fig, built), tag_grobs(fig, built))
+  grid::gTree(
+    children = do.call(grid::gList, unname(children)),
+    vp = grid::viewport(width = mm(W), height = mm(H)),
+    name = "figkit_figure"
+  )
+}
+
+# One grob per built item, named by id, in page coordinates (drawn in a
+# viewport the size of the page).
+element_grobs <- function(fig, built) {
+  H <- fig$height
+  children <- list()
   for (item in built$items) {
     b <- item$box
     if (item$type %in% c("line", "rect", "scalebar")) {
@@ -167,26 +180,37 @@ assemble_grob <- function(fig, built) {
     children[[item$id]] <- grid::gTree(children = grid::gList(inner), vp = vp,
                                        name = item$id)
   }
-  tag_style <- fig$style$tag
+  children
+}
+
+# Tag grobs named by element id (page coordinates).
+tag_grobs <- function(fig, built) {
+  H <- fig$height
+  children <- list()
   for (id in names(built$tags)) {
-    tag <- built$tags[[id]]
-    if (is.na(tag)) next
-    b <- built$items[[id]]$box
-    off <- fig$elements[[id]]$tag_offset %||% tag_style$offset
-    children[[paste0("tag_", id)]] <- grid::textGrob(
-      tag,
-      x = mm(b[["x"]] + off[1]),
-      y = mm(H - b[["y"]] - off[2]),
-      hjust = 0, vjust = 1, name = paste0("tag_", id),
-      gp = grid::gpar(fontsize = tag_style$size, fontface = tag_style$face,
-                      fontfamily = tag_style$family %||% fig$style$family,
-                      col = fig$elements[[id]]$tag_colour %||% tag_style$colour %||% "black")
+    tag <- tag_spec(fig, built, id)
+    if (is.null(tag)) next
+    children[[id]] <- grid::textGrob(
+      tag$label, x = mm(tag$x), y = mm(H - tag$y), hjust = 0, vjust = 1,
+      name = paste0("tag_", id), gp = tag$gp
     )
   }
-  grid::gTree(
-    children = do.call(grid::gList, unname(children)),
-    vp = grid::viewport(width = mm(W), height = mm(H)),
-    name = "figkit_figure"
+  children
+}
+
+# Label, anchor (top-left, mm) and gpar of an element's tag, or NULL.
+tag_spec <- function(fig, built, id) {
+  tag <- built$tags[[id]]
+  if (is.null(tag) || is.na(tag)) return(NULL)
+  tag_style <- fig$style$tag
+  b <- built$items[[id]]$box
+  off <- fig$elements[[id]]$tag_offset %||% tag_style$offset
+  list(
+    label = tag, x = b[["x"]] + off[1], y = b[["y"]] + off[2],
+    size = tag_style$size,
+    gp = grid::gpar(fontsize = tag_style$size, fontface = tag_style$face,
+                    fontfamily = tag_style$family %||% fig$style$family,
+                    col = fig$elements[[id]]$tag_colour %||% tag_style$colour %||% "black")
   )
 }
 

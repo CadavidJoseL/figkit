@@ -25,8 +25,9 @@ call the argument belongs to).
 \description{
 Parses a figure script and finds, for every \verb{add_*()} call (panels,
 images, text, legends and shapes), the exact character range of its \code{id},
-\code{x}, \code{y}, \code{w}, \code{h}, \code{xend} and \code{yend} arguments. The canvas app
-(\code{\link[=fig_app]{fig_app()}}) uses this, through \code{\link[=fig_patch]{fig_patch()}}, to rewrite single numbers
-in place, leaving comments and formatting untouched. Geometry should
-therefore be literal numbers (\code{x = 4}, not \code{x = 2 + 2}).
+\code{x}, \code{y}, \code{w}, \code{h}, \code{xend} and \code{yend} arguments, given by name or by
+position. The canvas app (\code{\link[=fig_app]{fig_app()}}) uses this, through \code{\link[=fig_patch]{fig_patch()}},
+to rewrite single numbers in place, leaving comments and formatting
+untouched. Geometry should therefore be literal numbers (\code{x = 4}, not
+\code{x = 2 + 2}).
 }

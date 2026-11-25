@@ -13,7 +13,7 @@ however a panel is resized.
 figkit is inspired by [Fignimble](https://github.com/pachterlab/Fignimble)
 (Python/matplotlib).
 
-> **Status:** the code engine and a first version of the interactive canvas
+> **Status:** the code engine and the interactive canvas
 > (`fig_app()`), which edits the figure script. See `DESIGN.md`.
 
 ## Installation
@@ -54,13 +54,21 @@ fig_export(fig, "fig1.pdf")    # also .png / .tiff / .jpg (ragg) and .svg (svgli
 fig_app("fig1.R")   # needs shiny
 ```
 
-opens the figure on an interactive canvas. Drag, resize (with snapping to
-a 1 mm grid and to other elements' edges), nudge with the arrow keys, or
-type numbers. Each edit rewrites only that element's numbers in `fig1.R`,
-and the figure is redrawn from the script. The script stays the source of
-truth: comments and formatting are untouched, edits in your editor show up
-on the canvas, and undo/redo restore earlier versions of the file.
-`fig_patch()` does the same rewriting from code.
+opens the figure on an interactive canvas. On it you can:
+
+- drag, resize (snapping to a 1 mm grid, other elements' edges and the
+  journal's column widths), nudge with the arrow keys, or type numbers;
+- select several, then move, align, distribute, or line up their plot
+  areas;
+- add panels (`.rds`), images, text, arrows, lines, boxes and legends, and
+  delete elements;
+- resize the page, and export.
+
+Each edit rewrites only what it must in `fig1.R` (a number, an argument,
+or one `add_*()` call), and the figure is redrawn from the script. The
+script stays the source of truth: comments and formatting are untouched,
+edits in your editor show up on the canvas, and undo/redo restore earlier
+versions of the file. `fig_patch()` does the number rewriting from code.
 
 ## Features
 
