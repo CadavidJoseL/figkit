@@ -24,7 +24,8 @@
     st: null, pending: null, scale: 4, fit: true, sel: [],
     snap: true, grid: false, guides: false, areas: false, margin: 2,
     op: null, nudge: null, viewTimer: null, lastPpm: null,
-    layerEls: {}, files: {}, modal: null, onFiles: null, toastTimer: null
+    layerEls: {}, files: {}, modal: null, onFiles: null, toastTimer: null,
+    clipboard: [], pasteCount: 0
   };
   var D = {};
 
@@ -141,6 +142,8 @@
         { label: "Arrow", run: function () { addElement("arrow"); } },
         { label: "Line", run: function () { addElement("line"); } },
         { label: "Box", run: function () { addElement("rect"); } },
+        { label: "Scale bar…", run: function () { pickScalebar(); },
+          enabled: function () { return !!(S.st && S.st.elements.some(function (e) { return e.type === "image"; })); } },
         { label: "Legend of selected panel", run: function () { addElement("legend"); },
           enabled: function () { var s = selected(); return s.length === 1 && s[0].type === "panel"; } }
       ]),
@@ -193,6 +196,7 @@
       "<kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> nudge 0.5 mm, with <kbd>Shift</kbd> 5 mm.<br>" +
       "<kbd>Alt</kbd> while dragging: no snapping.<br>" +
       "<kbd>Del</kbd> delete, <kbd>Ctrl</kbd>+<kbd>A</kbd> select all, <kbd>Esc</kbd> deselect.<br>" +
+      "<kbd>Ctrl</kbd>+<kbd>C</kbd> copy, <kbd>Ctrl</kbd>+<kbd>V</kbd> paste.<br>" +
       "<kbd>Ctrl</kbd>+<kbd>Z</kbd> undo, <kbd>Ctrl</kbd>+<kbd>Y</kbd> redo.<br>" +
       "Drag the page's corner to resize it. Every change is written to the script; exported files update when you press Export.";
     return d;
@@ -315,6 +319,49 @@
     modal(title, h("p", { text: text }), [button("Cancel", closeModal), button(okText, function () { closeModal(); fn(); }, "danger")]);
   }
 
+  function pickScalebar() {
+    if (!S.st) return;
+    var images = S.st.elements.filter(function (e) { return e.type === "image"; });
+    if (!images.length) { toast("Add an image first.", "info"); return; }
+    var imgSel = h("select", { class: "fk-input" });
+    images.forEach(function (e) {
+      var o = h("option", { value: e.id, text: e.id });
+      if (S.sel.indexOf(e.id) >= 0) o.selected = true;
+      imgSel.appendChild(o);
+    });
+    var lengthInput = h("input", { type: "number", class: "fk-input", value: "10", min: "0.1", step: "1" });
+    var psInput = h("input", { type: "number", class: "fk-input", placeholder: "e.g. 0.325", min: "0.0001", step: "any" });
+    var unitInput = h("input", { type: "text", class: "fk-input", value: "µm" });
+    var cornerSel = h("select", { class: "fk-input" });
+    ["bottomright", "bottomleft", "topright", "topleft"].forEach(function (c) {
+      cornerSel.appendChild(h("option", { value: c, text: c }));
+    });
+    function add() {
+      var ps = parseFloat(psInput.value);
+      if (!isFinite(ps) || ps <= 0) { psInput.focus(); return; }
+      var len = parseFloat(lengthInput.value);
+      if (!isFinite(len) || len <= 0) { lengthInput.focus(); return; }
+      closeModal();
+      busy(true);
+      send("fk_add", {
+        type: "scalebar", on: imgSel.value,
+        length: len, pixel_size: ps,
+        unit: unitInput.value.trim() || "µm",
+        corner: cornerSel.value
+      });
+    }
+    psInput.addEventListener("keydown", function (ev) { if (ev.key === "Enter") add(); });
+    modal("Add a scale bar", h("div", {}, [
+      h("label", { class: "fk-field" }, ["Image", imgSel]),
+      h("label", { class: "fk-field" }, ["Bar length (physical units, e.g. µm)", lengthInput]),
+      h("label", { class: "fk-field" }, ["Pixel size (units per pixel, e.g. 0.325)", psInput]),
+      h("label", { class: "fk-field" }, ["Unit label", unitInput]),
+      h("label", { class: "fk-field" }, ["Corner", cornerSel]),
+      h("div", { class: "fk-note", text: "The bar length in mm is computed from the pixel size, so it stays correct when the image is resized." })
+    ]), [button("Cancel", closeModal), button("Add", add, "primary")]);
+    psInput.focus();
+  }
+
   // ---- adding and deleting -------------------------------------------------------
   function snapHalf(v) { return Math.max(0, Math.round(v * 2) / 2); }
 
@@ -345,6 +392,39 @@
     Object.keys(extra || {}).forEach(function (k) { spec[k] = extra[k]; });
     busy(true);
     send("fk_add", spec);
+  }
+
+  function copySelection() {
+    var els = selected().filter(function (e) {
+      if (e.type === "scalebar") return false;
+      if ((e.type === "panel" || e.type === "image") && !e.source) return false;
+      return true;
+    });
+    if (!els.length) return;
+    S.clipboard = els.map(copy);
+    S.pasteCount = 0;
+    toast("Copied " + els.length + " element" + (els.length !== 1 ? "s" : "") + ".", "info");
+  }
+
+  function pasteSelection() {
+    if (!S.clipboard.length || !S.st) return;
+    S.pasteCount++;
+    var off = S.pasteCount * 2;
+    var specs = S.clipboard.map(function (e) {
+      var spec = { type: e.type }, g = e.geom;
+      spec.x = r1(g.x + off); spec.y = r1(g.y + off);
+      if (e.type === "panel") { spec.w = g.w; spec.h = g.h; }
+      else if (e.type === "image") { spec.w = g.w; }
+      else if (e.type === "line" || e.type === "arrow") {
+        spec.xend = r1(g.xend + off); spec.yend = r1(g.yend + off);
+      } else if (e.type === "rect" || e.type === "legend") { spec.w = g.w; spec.h = g.h; }
+      if (e.type === "panel" || e.type === "image") spec.path = e.source;
+      if (e.type === "text") spec.label = e.label || "Text";
+      if (e.type === "legend") spec.from = e.from;
+      return spec;
+    });
+    busy(true);
+    send("fk_paste", { specs: specs });
   }
 
   function deleteSelection() {
@@ -681,6 +761,45 @@
         v = v.trim();
         if (v) setArgs([e.id], { align_col: v }); else setArgs([e.id], {}, ["align_col"]);
       }));
+      var colsLocked = e.args.colours === "locked";
+      var colsSel = h("select", {});
+      [["apply", "apply style"], ["keep", "keep own"]].forEach(function (opt) {
+        var o = h("option", { value: opt[0], text: opt[1] });
+        if (e.colours === opt[0]) o.selected = true;
+        colsSel.appendChild(o);
+      });
+      if (!colsLocked) colsSel.addEventListener("change", function () {
+        if (colsSel.value === "apply") setArgs([e.id], {}, ["colours"]);
+        else setArgs([e.id], { colours: colsSel.value });
+      });
+      colsSel.disabled = colsLocked;
+      row(grid, "colours", colsSel);
+    }
+    if (e.type === "image") {
+      var fitLocked = e.args.fit === "locked";
+      var fitSel = h("select", {});
+      ["contain", "cover", "stretch"].forEach(function (v) {
+        var o = h("option", { value: v, text: v });
+        if (e.fit === v) o.selected = true;
+        fitSel.appendChild(o);
+      });
+      if (!fitLocked) fitSel.addEventListener("change", function () { setArgs([e.id], { fit: fitSel.value }); });
+      fitSel.disabled = fitLocked;
+      row(grid, "fit", fitSel);
+    }
+    if (e.type === "panel" || e.type === "image") {
+      var tagLocked = e.args.tag === "locked";
+      var tagCur = e.tag_arg;
+      row(grid, "tag", textInput(
+        tagCur === "auto" || tagCur == null ? "" : tagCur,
+        tagLocked, "auto",
+        function (v) {
+          v = v.trim().toLowerCase();
+          if (!v || v === "auto") setArgs([e.id], {}, ["tag"]);
+          else if (v === "none" || v === "false") setArgs([e.id], { tag: false });
+          else setArgs([e.id], { tag: v });
+        }
+      ));
     }
     D.props.appendChild(grid);
     var notes = [];
@@ -1169,6 +1288,8 @@
       setSel(S.st ? S.st.elements.filter(function (e) { return e.type !== "scalebar"; }).map(function (e) { return e.id; }) : []);
       return;
     }
+    if (mod && (ev.key === "c" || ev.key === "C")) { ev.preventDefault(); copySelection(); return; }
+    if (mod && (ev.key === "v" || ev.key === "V")) { ev.preventDefault(); pasteSelection(); return; }
     if (ev.key === "Escape") { closeMenus(); setSel([]); return; }
     if ((ev.key === "Delete" || ev.key === "Backspace") && S.sel.length) { ev.preventDefault(); deleteSelection(); return; }
     var dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };

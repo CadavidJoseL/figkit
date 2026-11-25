@@ -7,3 +7,5 @@
 ^scripts$
 ^\.claude$
 ^README\.Rmd$
+^doc$
+^Meta$

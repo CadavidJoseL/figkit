@@ -5,6 +5,6 @@
 *.Rcheck/
 figkit_*.tar.gz
 scripts/output/
-inst/doc
-doc/
-Meta/
+/doc/
+/Meta/
+/figkit.html

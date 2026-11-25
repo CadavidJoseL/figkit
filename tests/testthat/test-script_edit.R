@@ -97,5 +97,14 @@ test_that("new ids and new calls", {
     figkit:::new_call_code(list(type = "legend", from = "a", x = 5, y = 6), "legend"),
     "add_legend(from = \"a\", id = \"legend\", x = 5, y = 6)"
   )
+  expect_equal(
+    figkit:::new_call_code(list(type = "scalebar", on = "cells", length = 50, pixel_size = 0.325), "sb"),
+    "add_scalebar(on = \"cells\", id = \"sb\", length = 50, pixel_size = 0.3)"
+  )
+  expect_equal(
+    figkit:::new_call_code(list(type = "scalebar", on = "cells", length = 10, pixel_size = 0.1,
+                                unit = "nm", corner = "topleft"), "sb"),
+    "add_scalebar(on = \"cells\", id = \"sb\", length = 10, pixel_size = 0.1, unit = \"nm\", corner = \"topleft\")"
+  )
   expect_error(figkit:::new_call_code(list(type = "nope"), "x"), "Unknown")
 })

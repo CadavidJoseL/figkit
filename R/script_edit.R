@@ -213,6 +213,17 @@ new_call_code <- function(spec, id) {
                    geom(x = spec$x, y = spec$y, w = spec$w, h = spec$h)),
     legend = sprintf("add_legend(from = %s, id = %s, %s)", q(spec$from), q(id),
                      geom(x = spec$x, y = spec$y)),
+    scalebar = {
+      extras <- character()
+      if (!is.null(spec$unit) && !identical(spec$unit, "µm"))
+        extras <- c(extras, paste0("unit = ", q(spec$unit)))
+      if (!is.null(spec$corner) && !identical(spec$corner, "bottomright"))
+        extras <- c(extras, paste0("corner = ", q(spec$corner)))
+      paste0("add_scalebar(on = ", q(spec$on), ", id = ", q(id),
+             ", length = ", f(spec$length), ", pixel_size = ", f(spec$pixel_size),
+             if (length(extras)) paste0(", ", paste(extras, collapse = ", ")),
+             ")")
+    },
     cli::cli_abort("Unknown element type {.val {spec$type}}.")
   )
 }

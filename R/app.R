@@ -221,6 +221,31 @@ app_server <- function(file, object, wd) {
       change(function() for (id in ids) script_delete_call(file, id, rv$object))
     })
 
+    shiny::observeEvent(input$fk_paste, {
+      specs <- input$fk_paste$specs
+      fig <- rv$fig
+      if (is.null(fig)) return(fail("The figure has not loaded yet."))
+      taken <- names(fig$elements)
+      ids <- character()
+      codes <- list()
+      for (spec in specs) {
+        base <- switch(spec$type %||% "",
+          panel = , image = tools::file_path_sans_ext(basename(spec$path %||% "")),
+          text = "label", rect = "box", spec$type %||% "element"
+        )
+        id <- next_element_id(base, c(taken, ids))
+        ids <- c(ids, id)
+        code <- tryCatch(new_call_code(spec, id), error = function(e) e)
+        if (inherits(code, "error")) return(fail(conditionMessage(code)))
+        codes <- c(codes, list(code))
+      }
+      if (!length(codes)) return()
+      rv$select <- ids[length(ids)]
+      if (!change(function() {
+        for (code in codes) script_add_call(file, code, rv$object)
+      })) rv$select <- NULL
+    })
+
     shiny::observeEvent(input$fk_files, {
       session$sendCustomMessage("fk_files", list(
         kind = input$fk_files$kind, files = as.list(project_files(wd, input$fk_files$kind))
@@ -435,8 +460,13 @@ canvas_element <- function(el, item, tag, loc, area = NULL) {
     r <- rows[rows$arg == a, , drop = FALSE]
     if (!located) "locked" else if (!nrow(r)) "absent" else if (r$literal[1]) "literal" else "locked"
   }
+  arg_value <- function(a) {
+    r <- rows[rows$arg == a & rows$literal, , drop = FALSE]
+    if (!nrow(r)) return(NULL)
+    unquote(r$value[1])
+  }
   args <- c("x", "y", "w", "h", "xend", "yend", "label", "size", "align_row",
-            "align_col", "align")
+            "align_col", "align", "fit", "colours", "tag")
   st <- stats::setNames(lapply(args, arg_state), args)
   b <- item$box
   drawn <- list(x = b[["x"]], y = b[["y"]], w = b[["w"]], h = b[["h"]])
@@ -459,6 +489,15 @@ canvas_element <- function(el, item, tag, loc, area = NULL) {
     if (wg && !hg) lock <- "w"
     if (hg && !wg) lock <- "h"
   }
+  tag_arg_val <- if (el$type %in% c("panel", "image")) {
+    r <- rows[rows$arg == "tag", , drop = FALSE]
+    if (!nrow(r)) "auto"
+    else if (!r$literal[1]) "locked"
+    else {
+      v <- unquote(r$value[1])
+      if (v %in% c("NA", "FALSE")) "none" else if (v == "TRUE") "auto" else v
+    }
+  } else NULL
   list(
     id = el$id, type = el$type, geom = geom, drawn = drawn,
     tag = if (length(tag) && !is.na(tag)) unname(tag) else NULL,
@@ -466,6 +505,9 @@ canvas_element <- function(el, item, tag, loc, area = NULL) {
     deletable = located, args = st,
     label = if (el$type == "text") el$label else NULL,
     size = if (el$type == "text") el$size else NULL,
+    fit = if (el$type == "image") arg_value("fit") %||% "contain" else NULL,
+    colours = if (el$type == "panel") arg_value("colours") %||% "apply" else NULL,
+    tag_arg = tag_arg_val,
     source = item$source %||% NULL,
     on = el$on %||% NULL, from = el$from %||% NULL,
     align_row = el$align_row %||% NULL, align_col = el$align_col %||% NULL,

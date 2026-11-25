@@ -729,6 +729,24 @@ Export (script exports listed) and Export as (SVG of the new size), group
 nudge (one edit for two images), panel resize (stretched preview, then the
 new layer).
 
-**Not yet:** adding scale bars from the canvas (they need the pixel size),
-editing other arguments (colours, fit, tag offsets), copy/paste, keyboard
-shortcuts for align, and automated tests of the JavaScript.
+**Scale bars from canvas.** Add > Scale bar… opens a dialog: choose the
+image, enter bar length (physical units), pixel size (units/px), unit label,
+and corner. The call is written as `add_scalebar(on = …, length = …,
+pixel_size = …)` in the script.
+
+**Copy/paste.** Ctrl+C copies the selection (scalebars excluded; panels and
+images need a file path). Ctrl+V pastes all copied elements offset by 2 mm,
+all in one undo step (`fk_paste` sends the full array; R generates fresh ids
+and appends the calls).
+
+**Editing non-geometry arguments.** The side panel now shows:
+* **fit** (images): dropdown — contain / cover / stretch.
+* **colours** (panels): dropdown — apply style / keep own.
+* **tag** (panels and images): text field. Empty = auto; "none" or "false" =
+  no tag; a letter = literal tag. Written as `tag = FALSE` or `tag = "B"`.
+These use the existing `fk_set` / `script_set_args` path; `canvas_element`
+now exposes `fit`, `colours`, and `tag_arg` (the script-level value).
+
+**Not yet:** keyboard shortcuts for align/distribute, editing tag offsets
+(`tag_offset`) and scale-bar appearance (corner, inset, thickness, colour)
+from the canvas, and automated tests of the JavaScript.

@@ -163,6 +163,56 @@ test_that("the app server adds, edits, groups and deletes elements", {
   })
 })
 
+test_that("canvas_state() exposes fit, colours and tag_arg for editing", {
+  dir <- app_project(extra = c(
+    "img <- magick::image_blank(100, 100)",
+    "magick::image_write(img, file.path(dir, 'img.png'))"
+  ))
+  # Simpler: use a figure with explicit fit / colours / tag args in the script
+  f2 <- withr::local_tempfile(fileext = ".R")
+  p <- ggplot(toy_data(), aes(x, y)) + geom_point()
+  saveRDS(p, file.path(dir, "p2.rds"))
+  writeLines(c(
+    "library(figkit)",
+    "fig <- figure(120, 60) |>",
+    "  add_panel('p2.rds', id = 'a', x = 2, y = 2, w = 55, h = 55, colours = \"keep\", tag = \"X\") |>",
+    "  add_panel('p2.rds', id = 'b', x = 60, y = 2, w = 40, h = 55)"
+  ), f2)
+  res <- figkit:::load_script_figure(f2, wd = dir)
+  layers <- withr::local_tempdir()
+  st <- figkit:::canvas_state(res$fig, f2, "fig", layers, dpi = 100, wd = dir)
+  a <- st$elements[[1]]
+  expect_equal(a$colours, "keep")
+  expect_equal(a$tag_arg, "X")
+  expect_equal(a$args$colours, "literal")
+  expect_equal(a$args$tag, "literal")
+  b <- st$elements[[2]]
+  expect_equal(b$colours, "apply")
+  expect_equal(b$tag_arg, "auto")
+})
+
+test_that("the app server pastes copies of elements in one undo step", {
+  skip_if_not_installed("shiny")
+  dir <- app_project()
+  f <- file.path(dir, "fig.R")
+  original <- readLines(f)
+  shiny::testServer(figkit:::app_server(normalizePath(f, winslash = "/"), NULL, dir), {
+    session$flushReact()
+    # paste two specs at once: a panel copy and a text copy
+    session$setInputs(fk_paste = list(specs = list(
+      list(type = "panel", path = "p.rds", x = 10, y = 10, w = 55, h = 55),
+      list(type = "text",  label = "Copy",  x = 50, y = 50)
+    )))
+    lines <- readLines(f)
+    expect_true(any(grepl("add_panel", lines)))
+    expect_true(any(grepl("add_text.*Copy", lines)))
+    # both adds are one undo step
+    expect_length(rv$undo, 1)
+    session$setInputs(fk_undo = 1)
+    expect_equal(readLines(f), original)
+  })
+})
+
 test_that("the Export button runs the script's exports or writes a chosen file", {
   dir <- app_project()
   f <- file.path(dir, "fig.R")

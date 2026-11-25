@@ -13,8 +13,9 @@ however a panel is resized.
 figkit is inspired by [Fignimble](https://github.com/pachterlab/Fignimble)
 (Python/matplotlib).
 
-> **Status:** the code engine and the interactive canvas
-> (`fig_app()`), which edits the figure script. See `DESIGN.md`.
+> **Status:** the code engine and the interactive canvas (`fig_app()`).
+> The canvas has per-element PNG layers, add/delete, multi-select, align,
+> page resize, guides and export. See `DESIGN.md`.
 
 ## Installation
 
