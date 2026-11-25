@@ -18,7 +18,8 @@ fig_export(fig, file, dpi = 300, bg = NULL, ...)
 \item{...}{Passed to the device function.}
 }
 \value{
-\code{file}, invisibly.
+\code{file}, invisibly. Inside \code{\link[=fig_app]{fig_app()}} nothing is written, so
+re-running the script on every edit never overwrites exported files.
 }
 \description{
 The output device is chosen from the file extension and opened at

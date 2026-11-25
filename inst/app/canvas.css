@@ -1,0 +1,73 @@
+/* figkit canvas app */
+html, body { height: 100%; margin: 0; }
+body { background: #e9ebee; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #222; overflow: hidden; }
+.container-fluid { padding: 0; height: 100%; }
+#fk-root { display: grid; grid-template-rows: 40px 1fr; grid-template-columns: 1fr 300px; height: 100vh; }
+
+/* toolbar */
+#fk-toolbar { grid-column: 1 / 3; display: flex; align-items: center; gap: 6px; padding: 0 10px; background: #fff; border-bottom: 1px solid #d0d4d9; }
+#fk-toolbar button { border: 1px solid #c4c9cf; background: #fff; border-radius: 4px; padding: 3px 9px; cursor: pointer; font: inherit; }
+#fk-toolbar button:hover:not(:disabled) { background: #f0f2f5; }
+#fk-toolbar button:disabled { opacity: .4; cursor: default; }
+#fk-toolbar label { display: flex; align-items: center; gap: 4px; margin: 0 4px; font-weight: normal; cursor: pointer; }
+#fk-toolbar .fk-sep { width: 1px; height: 22px; background: #d0d4d9; margin: 0 4px; }
+#fk-file { font-weight: 600; margin-right: 8px; }
+#fk-zoom { min-width: 46px; text-align: center; color: #555; }
+#fk-status { margin-left: auto; color: #666; display: flex; align-items: center; gap: 6px; }
+#fk-status.busy::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #999; border-top-color: transparent; animation: fk-spin .8s linear infinite; }
+@keyframes fk-spin { to { transform: rotate(360deg); } }
+
+/* canvas */
+#fk-viewport { position: relative; overflow: auto; padding: 24px; outline: none; }
+#fk-page { position: relative; margin: 0 auto; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+#fk-render { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+#fk-grid { position: absolute; inset: 0; pointer-events: none; display: none; }
+#fk-page.show-grid #fk-grid { display: block; }
+#fk-layer, #fk-guides { position: absolute; inset: 0; }
+#fk-guides { pointer-events: none; }
+.fk-guide { position: absolute; background: #e0218a; }
+.fk-guide.v { width: 1px; top: 0; bottom: 0; }
+.fk-guide.h { height: 1px; left: 0; right: 0; }
+
+.fk-el { position: absolute; box-sizing: border-box; border: 1px solid transparent; cursor: move; }
+.fk-el:hover { border-color: rgba(30, 120, 220, .6); }
+.fk-el.selected { border: 1px solid #1e78dc; }
+.fk-el.locked { cursor: default; }
+.fk-el.locked:hover, .fk-el.locked.selected { border: 1px dashed #999; }
+.fk-el.text-el:hover, .fk-el.text-el.selected { background: rgba(30, 120, 220, .06); }
+.fk-label { position: absolute; left: 0; top: -17px; font-size: 11px; line-height: 15px; padding: 0 4px; background: #1e78dc; color: #fff; border-radius: 3px 3px 0 0; white-space: nowrap; pointer-events: none; display: none; }
+.fk-el.selected .fk-label, .fk-el:hover .fk-label { display: block; }
+.fk-el.locked .fk-label { background: #888; }
+.fk-handle { position: absolute; width: 9px; height: 9px; background: #fff; border: 1px solid #1e78dc; box-sizing: border-box; margin: -5px 0 0 -5px; z-index: 3; }
+.fk-handle.nw, .fk-handle.se { cursor: nwse-resize; }
+.fk-handle.ne, .fk-handle.sw { cursor: nesw-resize; }
+.fk-handle.n, .fk-handle.s { cursor: ns-resize; }
+.fk-handle.e, .fk-handle.w { cursor: ew-resize; }
+.fk-handle.p1, .fk-handle.p2 { border-radius: 50%; cursor: crosshair; }
+.fk-lineel { position: absolute; inset: 0; pointer-events: none; }
+.fk-ghost { position: absolute; pointer-events: none; background-repeat: no-repeat; z-index: 2; outline: 1px solid #1e78dc; }
+.fk-cover { position: absolute; pointer-events: none; z-index: 1; }
+
+/* side panel */
+#fk-side { background: #fff; border-left: 1px solid #d0d4d9; overflow: auto; padding: 12px; }
+#fk-side h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #666; margin: 6px 0 8px; }
+#fk-side section + section { margin-top: 18px; border-top: 1px solid #eee; padding-top: 10px; }
+.fk-props { display: grid; grid-template-columns: 52px 1fr; gap: 5px 8px; align-items: center; }
+.fk-props input { width: 100%; box-sizing: border-box; padding: 2px 6px; border: 1px solid #c4c9cf; border-radius: 4px; font: inherit; }
+.fk-props input:disabled { background: #f3f4f6; color: #888; }
+.fk-props .k { color: #666; }
+.fk-note { color: #777; font-size: 12px; margin-top: 8px; }
+.fk-empty { color: #888; }
+.fk-check { display: flex; gap: 6px; padding: 4px 6px; border-radius: 4px; cursor: default; font-size: 12px; }
+.fk-check[data-id] { cursor: pointer; }
+.fk-check[data-id]:hover { background: #f0f2f5; }
+.fk-check .sev { flex: none; width: 8px; height: 8px; border-radius: 50%; margin-top: 5px; }
+.fk-check.error .sev { background: #d62728; }
+.fk-check.warning .sev { background: #f0a020; }
+.fk-check.note .sev { background: #8aa4c0; }
+.fk-ok { color: #2a8a3a; }
+#fk-error { display: none; background: #fdecea; border: 1px solid #f1aeb5; color: #8a1c1c; padding: 8px 10px; border-radius: 4px; white-space: pre-wrap; font-size: 12px; margin-bottom: 10px; }
+#fk-error.show { display: block; }
+.fk-help { color: #777; font-size: 12px; line-height: 1.5; }
+.fk-help kbd { font: 11px ui-monospace, monospace; border: 1px solid #ccc; border-radius: 3px; padding: 0 3px; background: #f7f7f7; color: #333; box-shadow: none; }
+.fk-el.scalebar-el { pointer-events: none; }

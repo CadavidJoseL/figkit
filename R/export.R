@@ -12,7 +12,8 @@
 #' @param dpi Resolution for raster formats.
 #' @param bg Background; defaults to the figure's background.
 #' @param ... Passed to the device function.
-#' @return `file`, invisibly.
+#' @return `file`, invisibly. Inside [fig_app()] nothing is written, so
+#'   re-running the script on every edit never overwrites exported files.
 #' @export
 #' @examples
 #' library(ggplot2)
@@ -23,6 +24,16 @@
 fig_export <- function(fig, file, dpi = 300, bg = NULL, ...) {
   check_figure(fig)
   check_string(file)
+  if (in_app_mode()) {
+    # Inside fig_app() scripts are re-run on every edit; they must not
+    # overwrite their exported files.
+    return(invisible(file))
+  }
+  render_to_file(fig, file, dpi = dpi, bg = bg, ...)
+  invisible(file)
+}
+
+render_to_file <- function(fig, file, dpi = 300, bg = NULL, ...) {
   ext <- file_ext(file)
   bg <- bg %||% fig$background
   if (is.na(bg)) bg <- "transparent"
@@ -53,7 +64,7 @@ fig_export <- function(fig, file, dpi = 300, bg = NULL, ...) {
   emit_warnings(built$warnings)
   grid::grid.newpage()
   grid::grid.draw(assemble_grob(fig, built))
-  invisible(file)
+  invisible(built)
 }
 
 #' Render a PNG snapshot
@@ -62,5 +73,7 @@ fig_export <- function(fig, file, dpi = 300, bg = NULL, ...) {
 #' @return The path of the PNG.
 #' @export
 fig_snapshot <- function(fig, file = tempfile(fileext = ".png"), dpi = 150) {
-  fig_export(fig, file, dpi = dpi)
+  check_figure(fig)
+  render_to_file(fig, file, dpi = dpi)
+  file
 }

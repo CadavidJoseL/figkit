@@ -117,22 +117,37 @@ build_image <- function(el) {
   fit <- el$fit %||% "contain"
   pl <- image_placement(el_box(el), im$px_w, im$px_h, fit,
                         el$hjust %||% 0.5, el$vjust %||% 0.5)
-  img <- im$image
   win <- round(pl$window)
-  if (win[["w"]] < im$px_w || win[["h"]] < im$px_h) {
-    img <- magick::image_repage(magick::image_crop(
-      img, magick::geometry_area(win[["w"]], win[["h"]], win[["x"]], win[["y"]])
-    ))
-  }
   d <- pl$draw
   dpi <- min(effective_dpi(win[["w"]], d[["w"]]), effective_dpi(win[["h"]], d[["h"]]))
   distortion <- (d[["h"]] / d[["w"]]) / (win[["h"]] / win[["w"]]) - 1
   grob <- grid::rasterGrob(
-    grDevices::as.raster(img), width = grid::unit(1, "npc"),
+    image_raster(el, im, win), width = grid::unit(1, "npc"),
     height = grid::unit(1, "npc"), interpolate = el$interpolate
   )
   list(type = "image", id = el$id, box = d, frame = el_box(el), grob = grob,
        dpi = dpi, px = c(w = win[["w"]], h = win[["h"]]), fit = fit,
        distortion = distortion, kind = im$kind, source = el$path,
        warnings = character())
+}
+
+# The shown pixel window of an image as an R raster, cached (converting a
+# large image takes a noticeable fraction of a second, and the canvas app
+# re-renders on every edit).
+image_raster <- function(el, im, win) {
+  info <- file.info(el$path)
+  key <- rlang::hash(list("raster", normalizePath(el$path, winslash = "/"),
+                          as.numeric(info$mtime), info$size, el$density,
+                          el$page %||% 1, el$crop, unname(win)))
+  hit <- image_cache[[key]]
+  if (!is.null(hit)) return(hit)
+  img <- im$image
+  if (win[["w"]] < im$px_w || win[["h"]] < im$px_h) {
+    img <- magick::image_repage(magick::image_crop(
+      img, magick::geometry_area(win[["w"]], win[["h"]], win[["x"]], win[["y"]])
+    ))
+  }
+  r <- grDevices::as.raster(img)
+  assign(key, r, envir = image_cache)
+  r
 }

@@ -551,3 +551,81 @@ width and its placed width, so it stays correct when the image is resized or
 moved on the canvas and needs no coordinates of its own. Scale bars are
 built after all other elements. A bar longer than the image gives a render
 warning.
+
+---
+
+## 18. Stage 2: the canvas app
+
+`fig_app("fig1.R")` opens a Shiny app (shiny is in Suggests) showing the
+figure at true proportions. Elements can be selected, dragged, resized and
+nudged; each edit rewrites **only the numbers** of that element's call in the
+script, and the figure is re-rendered from the script. **The script stays the
+single source of truth**: the app holds no layout state of its own, so the
+script can be edited in an editor at the same time (the app reloads when the
+file changes).
+
+**[decided] Evaluating the script.** The app evaluates the script's
+top-level expressions in a fresh environment (parent: the global env) with
+the working directory `wd` (default: the current one, the same place you
+would run `Rscript` from). While it does, `options(figkit.app_mode = TRUE)`
+makes `fig_export()` a no-op, so opening or editing in the app never
+overwrites exported files; printed output is discarded. The figure shown is
+the object named by `object`, or the only `figkit_figure` the script
+creates. If evaluation fails, the app shows the error and keeps the last
+good render.
+
+**[decided] Patching is a plain function, usable without the app.**
+`fig_patch(file, id, x =, y =, w =, h =, xend =, yend =, object =)`:
+* `fig_locate(file, object =)` only looks inside top-level assignments to
+  `object`, so a script building two figures with the same ids (e.g. a
+  double- and a single-column version) is patched in the right place. An id
+  that still matches more than one call is an error.
+* Values are rounded to 0.1 mm and written as plain numbers. Existing
+  literal arguments are replaced in place; a missing argument (e.g. `h` on an
+  image placed by width) is inserted after the call's last geometry
+  argument; a non-literal argument (`x = 2 + 2`) is an error, and the app
+  shows such elements as locked.
+* Parse-data columns expand tabs to multiples of 8; `fig_patch()` maps them
+  back to character positions. Line endings (LF/CRLF) and the final newline
+  are preserved. Edits are applied right to left so positions stay valid.
+
+**Canvas behaviour.**
+* The page is drawn from one PNG render of the whole figure (so it always
+  shows the true result: alignment, tags, legends). Elements are transparent
+  overlays positioned by their *script* geometry. While dragging, the
+  element's part of the render moves with the pointer and its old place is
+  covered; the true render arrives after the drop.
+* Snapping (toggle): a 1 mm grid, plus edges and centres of other elements
+  and the page within 1.5 mm, with guide lines. Arrow keys nudge 0.5 mm
+  (Shift: 5 mm). Several nudges are batched into one edit.
+* Images placed by only `w` or only `h` keep their aspect ratio when resized
+  and only that argument is written. Text, legends and lines move; lines
+  also have endpoint handles. Scale bars follow their image and are not
+  draggable.
+* Undo/redo keep the script's previous texts (in the session only).
+* A side panel shows the selected element's numbers (editable) and the
+  `fig_check()` results; clicking a result selects its element.
+* The canvas is vanilla JavaScript in `inst/app/` (no npm, no CDN), talking
+  to the server through `Shiny.setInputValue()` and custom messages.
+
+**Performance (measured on the 10-element test figure with four
+1200x800 px images).** A canvas edit re-runs the script and re-renders, so
+both must be quick:
+* the app builds the figure **once** per edit (`render_to_file()` returns
+  the build, which `check_built()` and the element description reuse);
+* in app mode `fig_check()` and `fig_info()` calls *inside the script*
+  return at once (their printed output is discarded anyway); otherwise they
+  rebuilt the whole figure twice per edit;
+* image rasters (`as.raster()` of the shown pixel window) are cached
+  next to the decoded images.
+Result: about 0.7 s from drop to new render once warm (first load a few
+seconds, mostly reading images and building plots). The image cache is
+in-memory and unbounded for the session.
+
+**Verified by hand in a browser** (see the Stage 2 commit): rendering,
+selection, move, aspect-locked image resize (only `w` written, scale bar
+follows), arrow-key nudge (four presses become one edit), line endpoint
+drag (`xend`/`yend` only), undo restoring the file byte for byte, external
+edits reloading the canvas, and `fig_check()` results updating live.
+Automated tests cover the server (`shiny::testServer`), patching and script
+loading; the JavaScript has no automated tests yet.

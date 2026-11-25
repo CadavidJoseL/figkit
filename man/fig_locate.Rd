@@ -4,22 +4,29 @@
 \alias{fig_locate}
 \title{Locate element geometry in a figure script}
 \usage{
-fig_locate(file)
+fig_locate(file, object = NULL)
 }
 \arguments{
 \item{file}{Path to an R script.}
+
+\item{object}{Optional name of the figure object. If given, only calls
+inside top-level assignments to that name (\verb{fig <- figure(...) |> ...})
+are returned, which matters when one script builds several figures with
+the same ids.}
 }
 \value{
 A data frame with one row per argument found: \code{id} (the element
 id, \code{NA} if the call has none), \code{fun}, \code{arg}, \code{value} (source text),
-\code{literal} (is it a plain number or string?), and \code{line1}, \code{col1},
-\code{line2}, \code{col2} (the value's position in the file).
+\code{literal} (is it a plain number or string?), \code{line1}, \code{col1}, \code{line2},
+\code{col2} (the value's position in the file; columns count tabs as up to 8
+columns, like \code{\link[utils:getParseData]{utils::getParseData()}}), and \code{call} (an identifier of the
+call the argument belongs to).
 }
 \description{
 Parses a figure script and finds, for every \verb{add_*()} call (panels,
 images, text, legends and shapes), the exact character range of its \code{id},
-\code{x}, \code{y}, \code{w}, \code{h}, \code{xend} and \code{yend} arguments. The Stage 2 canvas app uses
-this to rewrite single numbers in place, leaving comments and formatting
-untouched. Geometry should therefore be literal numbers (\code{x = 4}, not
-\code{x = 2 + 2}).
+\code{x}, \code{y}, \code{w}, \code{h}, \code{xend} and \code{yend} arguments. The canvas app
+(\code{\link[=fig_app]{fig_app()}}) uses this, through \code{\link[=fig_patch]{fig_patch()}}, to rewrite single numbers
+in place, leaving comments and formatting untouched. Geometry should
+therefore be literal numbers (\code{x = 4}, not \code{x = 2 + 2}).
 }

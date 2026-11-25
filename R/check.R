@@ -18,7 +18,20 @@
 #' @export
 fig_check <- function(fig, journal = fig$journal, script = NULL) {
   check_figure(fig)
+  # fig_app() runs its own checks and discards the script's output.
+  if (in_app_mode()) {
+    return(structure(
+      data.frame(id = character(), check = character(), severity = character(),
+                 message = character()),
+      class = c("figkit_check", "data.frame")
+    ))
+  }
   built <- with_measure_device(build_figure(fig), fig$width, fig$height)
+  check_built(fig, built, journal = journal, script = script)
+}
+
+# The checks of fig_check() on an already built figure.
+check_built <- function(fig, built, journal = fig$journal, script = NULL) {
   j <- if (!is.null(journal)) journal_row(journal) else NULL
   style <- fig$style
   res <- list()

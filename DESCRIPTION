@@ -36,6 +36,7 @@ Suggests:
     pdftools,
     png,
     rmarkdown,
+    shiny (>= 1.8.0),
     targets,
     testthat (>= 3.0.0),
     vdiffr,

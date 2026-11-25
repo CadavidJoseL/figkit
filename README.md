@@ -13,8 +13,8 @@ however a panel is resized.
 figkit is inspired by [Fignimble](https://github.com/pachterlab/Fignimble)
 (Python/matplotlib).
 
-> **Status:** Stage 1, the code engine. An interactive canvas that edits the
-> figure script is planned (see `DESIGN.md`).
+> **Status:** the code engine and a first version of the interactive canvas
+> (`fig_app()`), which edits the figure script. See `DESIGN.md`.
 
 ## Installation
 
@@ -47,6 +47,20 @@ fig <- figure(width = 183, height = 120, style = my_style) |>
 fig_check(fig)                 # fonts, DPI, bounds, overlaps, colours, journal widths
 fig_export(fig, "fig1.pdf")    # also .png / .tiff / .jpg (ragg) and .svg (svglite)
 ```
+
+## Canvas
+
+```r
+fig_app("fig1.R")   # needs shiny
+```
+
+opens the figure on an interactive canvas. Drag, resize (with snapping to
+a 1 mm grid and to other elements' edges), nudge with the arrow keys, or
+type numbers. Each edit rewrites only that element's numbers in `fig1.R`,
+and the figure is redrawn from the script. The script stays the source of
+truth: comments and formatting are untouched, edits in your editor show up
+on the canvas, and undo/redo restore earlier versions of the file.
+`fig_patch()` does the same rewriting from code.
 
 ## Features
 

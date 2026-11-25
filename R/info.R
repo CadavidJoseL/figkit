@@ -9,8 +9,16 @@
 #' @export
 fig_info <- function(fig) {
   check_figure(fig)
-  built <- with_measure_device(build_figure(fig), fig$width, fig$height)
-  chk <- fig_check(fig)
+  if (in_app_mode()) {
+    # fig_app() discards the script's output: skip building (geometry as
+    # written in the script, no checks).
+    built <- list(items = lapply(fig$elements, function(el) list(box = el_box(el))),
+                  tags = character())
+    chk <- fig_check(fig)
+  } else {
+    built <- with_measure_device(build_figure(fig), fig$width, fig$height)
+    chk <- check_built(fig, built)
+  }
   rows <- lapply(fig$elements, function(el) {
     it <- built$items[[el$id]]
     w <- chk$message[!is.na(chk$id) & chk$id == el$id]

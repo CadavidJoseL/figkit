@@ -43,3 +43,6 @@ with_measure_device <- function(code, width = 100, height = 100) {
 }
 
 pkg_version <- function(pkg) as.character(utils::packageVersion(pkg))
+
+# TRUE while fig_app() runs a figure script (see load_script_figure()).
+in_app_mode <- function() isTRUE(getOption("figkit.app_mode"))
