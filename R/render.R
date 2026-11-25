@@ -46,33 +46,59 @@ build_figure <- function(fig, device_type = "systemfonts") {
       style$family
     ))
   }
+  hidden <- hidden_legend_ids(fig)
   items <- list()
-  for (el in fig$elements) {
+  # Scale bars are built last because they are placed on a built image.
+  els <- fig$elements
+  order <- c(which(vapply(els, `[[`, "", "type") != "scalebar"),
+             which(vapply(els, `[[`, "", "type") == "scalebar"))
+  for (el in els[order]) {
     item <- switch(el$type,
-      panel = build_panel(el, style, device_type),
+      panel = build_panel(el, style, device_type,
+                          hide_legend = el$id %in% hidden),
       image = build_image(el),
-      text = build_text(el, style)
+      text = build_text(el, style),
+      legend = build_legend(el, fig, device_type),
+      line = build_line(el, style),
+      rect = build_rect(el, style),
+      scalebar = build_scalebar(el, style, items)
     )
     warnings <- c(warnings, item$warnings)
     items[[el$id]] <- item
   }
+  items <- items[names(els)]
   items <- align_panels(items, fig)
   list(items = items, tags = assign_tags(fig, items),
        warnings = unique(warnings))
 }
 
-build_panel <- function(el, style, device_type) {
+build_panel <- function(el, style, device_type, hide_legend = FALSE) {
+  extra <- if (hide_legend) ggplot2::theme(legend.position = "none")
+  res <- styled_gtable(el, style, device_type, extra)
+  list(
+    type = "panel", id = el$id, box = el_box(el), gtable = res$gtable,
+    record = res$record, source = res$label, warnings = res$warnings,
+    cache_key = res$key
+  )
+}
+
+# Style, recolour and convert a panel's plot to a (cached) gtable. `extra`
+# is a theme added last (used to hide or reposition the legend).
+styled_gtable <- function(el, style, device_type, extra = NULL) {
   src <- resolve_panel(el)
   priority <- el$priority %||% style$priority
+  theme <- el$theme %||% "style"
   map <- if (identical(el$colours, "apply")) style$colours else NULL
   key <- rlang::hash(list(
-    "panel", src$key, style_key(style), map, priority, device_type,
-    pkg_version("figkit"), pkg_version("ggplot2")
+    "panel", src$key, style_key(style), map, priority, theme,
+    hashable(extra), device_type, pkg_version("figkit"),
+    pkg_version("ggplot2")
   ))
   res <- cache_get(key)
   if (is.null(res)) {
     res <- with_global_geoms(style, {
-      p <- apply_style(src$plot, style, priority)
+      p <- apply_style(src$plot, style, priority, theme)
+      if (!is.null(extra)) p <- p + extra
       b <- ggplot2::ggplot_build(p)
       cm <- apply_colour_map(p, map, built = b)
       if (length(map) && any(cm$record$mapped)) {
@@ -82,11 +108,7 @@ build_panel <- function(el, style, device_type) {
     })
     cache_set(key, res)
   }
-  list(
-    type = "panel", id = el$id, box = el_box(el), gtable = res$gtable,
-    record = res$record, source = src$label, warnings = src$warnings,
-    cache_key = key
-  )
+  c(res, list(key = key, label = src$label, warnings = src$warnings))
 }
 
 build_text <- function(el, style) {
@@ -125,6 +147,10 @@ assemble_grob <- function(fig, built) {
   }
   for (item in built$items) {
     b <- item$box
+    if (item$type %in% c("line", "rect", "scalebar")) {
+      children[[item$id]] <- shape_grob(item, H)
+      next
+    }
     if (item$type == "text") {
       el <- item$el
       children[[item$id]] <- grid::textGrob(
@@ -161,6 +187,37 @@ assemble_grob <- function(fig, built) {
     vp = grid::viewport(width = mm(W), height = mm(H)),
     name = "figkit_figure"
   )
+}
+
+# Grob for a shape item (see shapes.R). Shape geometry is mm from the
+# page's top-left; this is where it is flipped to grid's bottom-left origin.
+shape_grob <- function(item, H) {
+  s <- item$shape
+  g <- switch(item$type,
+    line = grid::segmentsGrob(
+      x0 = mm(s$x), y0 = mm(H - s$y), x1 = mm(s$xend), y1 = mm(H - s$yend),
+      arrow = s$arrow, gp = s$gp
+    ),
+    rect = grid::roundrectGrob(
+      x = mm(s$x), y = mm(H - s$y), width = mm(s$w), height = mm(s$h),
+      r = mm(s$radius), just = c("left", "top"), gp = s$gp
+    ),
+    scalebar = grid::gList(
+      grid::rectGrob(
+        x = mm(s$bar[["x"]]), y = mm(H - s$bar[["y"]]),
+        width = mm(s$bar[["w"]]), height = mm(s$bar[["h"]]),
+        just = c("left", "top"), gp = s$bar_gp
+      ),
+      if (!is.null(s$label)) {
+        grid::textGrob(
+          s$label, x = mm(s$label_x), y = mm(H - s$label_y),
+          vjust = 0, gp = s$label_gp
+        )
+      }
+    )
+  )
+  if (inherits(g, "gList")) g <- grid::gTree(children = g)
+  grid::gTree(children = grid::gList(g), name = item$id)
 }
 
 emit_warnings <- function(msgs) {

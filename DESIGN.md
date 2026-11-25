@@ -476,3 +476,57 @@ Other points for later stages:
   differences between machines, and the test is skipped on CRAN.
 * **Non-mutation:** the user's ggplot is `identical()` before and after
   rendering, and geom defaults and theme are unchanged after rendering.
+
+---
+
+## 17. Layout elements and look (Stage 1.5)
+
+These were added so a whole figure can be laid out from code before the
+canvas exists. Each is again one `add_*()` call with literal mm numbers and
+an `id`, and `fig_locate()` finds them (it now also reports `xend`/`yend`).
+
+**[decided] Per-element font sizes.** `fig_style(text_sizes = c(...))` takes
+ggplot2 theme element names. A name covers its more specific children
+(`axis.text` covers `axis.text.x.bottom`), and the most specific name wins.
+Elements named there are set even when the panel's theme leaves their size
+inherited; everything else keeps the `base_size` / `small_size` rule.
+`geom` sets the default `geom_text()` size. Names are checked against
+`ggplot2::get_element_tree()`, so typos fail early.
+
+**[decided] Uniform or panel-specific look.** `fig_style(theme = )`:
+* `NULL` (default): every panel keeps its own look (grid, borders, axis
+  lines). Only fonts, line widths, spacing and colours are made consistent.
+* a **complete** theme or theme function (`theme_classic`): it replaces each
+  panel's theme. Called as a function, it gets `base_size`. Layout choices
+  of the panel are kept: `legend.position`, `legend.direction`,
+  `legend.justification`, `legend.position.inside`, `legend.location`,
+  `legend.box`, `aspect.ratio`. Other per-panel tweaks (e.g. rotated tick
+  labels) are lost; use `add_panel(theme = "own")` for such a panel.
+* a **partial** theme: added to each panel's theme (ggplot2's own `+`
+  semantics).
+The theme is applied before the size overrides, so sizes always come from
+the style. Point size is whatever the effective theme's `element_geom`
+says unless `pointsize` is set, so a uniform theme also unifies point sizes.
+
+**[decided] Shared legends.** `add_legend(from, id, x, y, w, h, hide,
+direction)` builds the `from` panel once more (styled and recoloured, cached
+under its own key) with `legend.position` right or bottom and zero legend
+margin, and takes its `guide-box-*` grob. Its natural size (the absolute
+parts of the guide-box widths/heights) is the default box size, so
+`fig_info()` / `fig_check()` see the real extent. A larger box places the
+legend by `hjust`/`vjust`. Panels in `hide` (default only `from`, `TRUE` for
+all) are built with `legend.position = "none"`, which is part of their
+cache key; their plot area grows into the freed space. Legends are never
+tagged and take part in overlap checks.
+
+**[decided] Shapes.** `add_line`, `add_arrow`, `add_rect` draw in page mm
+(top-left origin, converted to grid in `render.R::shape_grob()`), with
+`linewidth` in true mm (`mm_to_lwd()` in `units.R`). Shapes are annotations,
+so they are excluded from overlap checks but not from bounds checks.
+
+**[decided] Scale bars are anchored to an image.** `add_scalebar(on, length,
+pixel_size, corner, inset)` computes the bar length from the image's pixel
+width and its placed width, so it stays correct when the image is resized or
+moved on the canvas and needs no coordinates of its own. Scale bars are
+built after all other elements. A bar longer than the image gives a render
+warning.

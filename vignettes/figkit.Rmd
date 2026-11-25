@@ -58,6 +58,8 @@ at render time that the panel may be stale.
 my_style <- fig_style(
   "nature",
   family = "Arial", base_size = 7, small_size = 6, linewidth = 0.25,
+  text_sizes = c(legend.title = 6),
+  theme = theme_classic,
   colours = c(setosa = "grey40", versicolor = "#D55E00", virginica = "#0072B2")
 )
 my_style
@@ -68,6 +70,12 @@ It never changes your objects or the global ggplot2 settings:
 
 * theme text sizes are overridden (`base_size` for titles, `small_size` for
   tick labels, legend text and strips);
+* `text_sizes` sets single theme elements (here legend titles at 6 pt). A
+  name covers its children (`axis.text` covers `axis.text.x`), and the most
+  specific name wins;
+* `theme = theme_classic` gives every panel the same look, even though the
+  scatter plot was made with `theme_bw()`. Leave it `NULL` to keep each
+  panel's own look, or use `add_panel(theme = "own")` for a single panel;
 * geom defaults (text size, line width, point size) are set through
   ggplot2 4.0's `element_geom()`;
 * `linewidth` is a **true** stroke width in mm (ggplot2's own `linewidth`
@@ -86,12 +94,21 @@ colour map.
 ```{r figure}
 fig <- figure(width = 183, height = 70, style = my_style) |>
   add_panel(file.path(dir, "panels", "scatter.rds"), id = "scatter",
-            x = 2, y = 2, w = 100, h = 64, align = "row1") |>
+            x = 2, y = 2, w = 80, h = 64, align = "row1") |>
   add_panel(file.path(dir, "panels", "box.rds"), id = "box",
-            x = 106, y = 6, w = 75, h = 60, align = "row1") |>
+            x = 86, y = 6, w = 72, h = 60, align = "row1") |>
+  add_legend(from = "scatter", id = "legend", x = 161, y = 20) |>
+  add_arrow(id = "arrow", x = 50, y = 12, xend = 40, yend = 20) |>
   add_text("Iris measurements", id = "title", x = 92, y = 68, size = 6,
            face = "italic")
 ```
+
+* `add_legend()` draws the scatter plot's legend once, as its own element,
+  and removes it from the panel (`hide = TRUE` would remove it from every
+  panel). It is built from the styled panel, so it shows the colour map.
+* `add_line()`, `add_arrow()` and `add_rect()` draw annotations in page mm.
+  `add_scalebar(on = "<image id>", length, pixel_size)` puts a scale bar on
+  an image; its length follows the image's pixel size.
 
 * Panel tags (`a`, `b`, … for the Nature style) are assigned in reading
   order. Give `tag = "c"` for a literal tag or `tag = FALSE` for none.

@@ -9,6 +9,8 @@ fig_style(
   family = NULL,
   base_size = NULL,
   small_size = NULL,
+  text_sizes = NULL,
+  theme = NULL,
   linewidth = NULL,
   geom_linewidth = NULL,
   pointsize = NULL,
@@ -32,6 +34,24 @@ titles).}
 
 \item{small_size}{Small text size in pt (axis tick labels, legend text,
 strip text, captions, and default geom text).}
+
+\item{text_sizes}{Optional named numeric vector of sizes in pt for
+individual theme elements, overriding \code{base_size}/\code{small_size}, for
+example \code{c(legend.title = 6, plot.title = 8, strip.text = 7)}. Names are
+ggplot2 theme element names (see \code{\link[ggplot2:register_theme_elements]{ggplot2::get_element_tree()}}); a name
+also covers its more specific children (\code{axis.text} covers
+\code{axis.text.x.bottom}), and the most specific name wins. Use \code{geom} for
+the default size of \code{geom_text()}/\code{geom_label()}.}
+
+\item{theme}{Optional ggplot2 theme used for the look of every panel. A
+\strong{complete} theme (such as \code{ggplot2::theme_classic()}, or the function
+itself) replaces each panel's own theme, so all panels share the same
+axis lines, grid and background; each panel's legend position and
+aspect ratio are kept. A \strong{partial} theme (such as
+\code{theme(panel.grid = element_blank())}) is added on top of each panel's
+own theme. \code{NULL} (the default) keeps each panel's own look. Font sizes
+and line widths always come from the style. A single panel can keep its
+own look with \code{add_panel(theme = "own")}.}
 
 \item{linewidth}{Width of theme lines (axes, ticks, grid) as a \strong{true}
 stroke width in mm (see \code{linewidth_units}).}

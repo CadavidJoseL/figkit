@@ -1,11 +1,3 @@
-make_png <- function(w_px, h_px, env = parent.frame()) {
-  f <- withr::local_tempfile(fileext = ".png", .local_envir = env)
-  ragg::agg_png(f, width = w_px, height = h_px, units = "px")
-  grid::grid.rect(gp = grid::gpar(fill = "steelblue"))
-  grDevices::dev.off()
-  f
-}
-
 test_that("images keep aspect ratio and report effective dpi", {
   skip_if_not_installed("magick")
   f <- make_png(600, 300)

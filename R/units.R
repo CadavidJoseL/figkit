@@ -31,3 +31,6 @@ gg_size_to_pt <- function(size) size * ggplot2::.pt
 effective_dpi <- function(px, mm) px / mm_to_in(mm)
 
 mm <- function(x) grid::unit(x, "mm")
+
+# A true stroke width in mm -> grid `lwd` (1/96 inch).
+mm_to_lwd <- function(mm) mm / mm_per_in * lwd_per_in

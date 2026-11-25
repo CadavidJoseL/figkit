@@ -1,10 +1,11 @@
 #' Locate element geometry in a figure script
 #'
-#' Parses a figure script and finds, for every `add_panel()`, `add_image()`
-#' and `add_text()` call, the exact character range of its `id`, `x`, `y`,
-#' `w` and `h` arguments. The Stage 2 canvas app uses this to rewrite single
-#' numbers in place, leaving comments and formatting untouched. Geometry
-#' should therefore be literal numbers (`x = 4`, not `x = 2 + 2`).
+#' Parses a figure script and finds, for every `add_*()` call (panels,
+#' images, text, legends and shapes), the exact character range of its `id`,
+#' `x`, `y`, `w`, `h`, `xend` and `yend` arguments. The Stage 2 canvas app uses
+#' this to rewrite single numbers in place, leaving comments and formatting
+#' untouched. Geometry should therefore be literal numbers (`x = 4`, not
+#' `x = 2 + 2`).
 #'
 #' @param file Path to an R script.
 #' @return A data frame with one row per argument found: `id` (the element
@@ -17,7 +18,8 @@ fig_locate <- function(file) {
   exprs <- parse(file, keep.source = TRUE)
   pd <- utils::getParseData(exprs, includeText = TRUE)
   pd <- pd[order(pd$line1, pd$col1, -pd$line2, -pd$col2), ]
-  funs <- c("add_panel", "add_image", "add_text")
+  funs <- c("add_panel", "add_image", "add_text", "add_legend", "add_line",
+            "add_arrow", "add_rect", "add_scalebar")
   calls <- pd[pd$token == "SYMBOL_FUNCTION_CALL" & pd$text %in% funs, ]
   rows <- list()
   for (i in seq_len(nrow(calls))) {
@@ -38,7 +40,7 @@ fig_locate <- function(file) {
     } else {
       NA_character_
     }
-    for (a in intersect(c("id", "x", "y", "w", "h"), names(args))) {
+    for (a in intersect(geometry_args, names(args))) {
       v <- args[[a]]
       rows[[length(rows) + 1]] <- data.frame(
         id = id, fun = calls$text[i], arg = a, value = v$value,
@@ -77,3 +79,6 @@ descendants <- function(id, pd) {
   }
   out[order(out$line1, out$col1), ]
 }
+
+# Arguments the canvas app may rewrite.
+geometry_args <- c("id", "x", "y", "w", "h", "xend", "yend")

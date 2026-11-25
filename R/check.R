@@ -73,7 +73,7 @@ fig_check <- function(fig, journal = fig$journal, script = NULL) {
       ))
     }
   }
-  boxed <- Filter(function(it) it$type %in% c("panel", "image"), items)
+  boxed <- Filter(function(it) it$type %in% c("panel", "image", "legend"), items)
   ids <- names(boxed)
   for (a in seq_along(ids)) for (b in seq_along(ids)) {
     if (b <= a) next
@@ -176,7 +176,7 @@ fig_check <- function(fig, journal = fig$journal, script = NULL) {
   }
   if (!is.null(script)) {
     loc <- fig_locate(script)
-    bad <- loc[!loc$literal & loc$arg %in% c("x", "y", "w", "h"), ]
+    bad <- loc[!loc$literal & loc$arg != "id", ]
     for (i in seq_len(nrow(bad))) {
       add(bad$id[i], "literal", "note", sprintf(
         "%s = %s on line %d is not a literal number; the app cannot patch it.",

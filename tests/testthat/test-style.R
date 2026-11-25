@@ -83,3 +83,69 @@ test_that("theme palettes apply only to default scales", {
   b2 <- ggplot_build(figkit:::apply_style(p2, st))
   expect_setequal(unique(b2$data[[1]]$colour), c("red", "blue", "green"))
 })
+
+test_that("text_sizes sets single elements; the most specific name wins", {
+  skip_if_not_installed("xml2")
+  p <- ggplot(toy_data(), aes(x, y, colour = g)) + geom_point() +
+    labs(x = "XTITLE", y = "YTITLE", colour = "LEGTITLE") + theme_bw(12)
+  st <- fig_style(base_size = 7, small_size = 6,
+                  text_sizes = c(axis.title = 8, axis.title.y = 5,
+                                 legend.title = 6.5, legend.text = 5.5))
+  s <- render_svg(p, 80, 50, st)
+  expect_equal(unname(s$font["XTITLE"]), 8)
+  expect_equal(unname(s$font["YTITLE"]), 5)
+  expect_equal(unname(s$font["LEGTITLE"]), 6.5)
+  expect_equal(unname(s$font[c("WT", "KO", "Rescue")]), rep(5.5, 3))
+})
+
+test_that("text_sizes is validated", {
+  expect_error(fig_style(text_sizes = c(axis.titel = 7)), "Unknown theme element")
+  expect_error(fig_style(text_sizes = c(7)), "named vector")
+  expect_no_error(fig_style(text_sizes = c(geom = 5)))
+})
+
+test_that("text_sizes['geom'] sets the default geom_text size", {
+  df <- data.frame(x = 1, y = 1, l = "a")
+  p <- ggplot(df, aes(x, y, label = l)) + geom_text()
+  b <- ggplot_build(figkit:::apply_style(p, fig_style(text_sizes = c(geom = 5))))
+  expect_equal(b$data[[1]]$size, 5 / .pt)
+})
+
+test_that("a complete style theme replaces each panel's look but keeps layout", {
+  p <- ggplot(toy_data(), aes(x, y, colour = g)) + geom_point() + theme_bw() +
+    theme(legend.position = "bottom")
+  st <- fig_style(theme = theme_classic)
+  th <- ggplot2::complete_theme(figkit:::apply_style(p, st)@theme)
+  # theme_bw has a panel border and grid lines; theme_classic has neither
+  expect_true(inherits(th$panel.border, "element_blank"))
+  expect_true(inherits(calc_element("panel.grid.major", th), "element_blank"))
+  expect_false(inherits(th$axis.line, "element_blank"))
+  expect_equal(th$legend.position, "bottom")
+  # theme = "own" keeps the panel's look
+  own <- figkit:::apply_style(p, st, theme = "own")
+  expect_false(inherits(ggplot2::complete_theme(own@theme)$panel.border,
+                        "element_blank"))
+  # the user's plot is untouched
+  expect_false(inherits(ggplot2::complete_theme(p@theme)$panel.border,
+                        "element_blank"))
+})
+
+test_that("a partial style theme is added to each panel's theme", {
+  p <- ggplot(toy_data(), aes(x, y)) + geom_point() + theme_bw()
+  st <- fig_style(theme = theme(panel.grid = element_blank()))
+  th <- ggplot2::complete_theme(figkit:::apply_style(p, st)@theme)
+  expect_true(inherits(calc_element("panel.grid.major", th), "element_blank"))
+  expect_false(inherits(th$panel.border, "element_blank"))
+  expect_error(fig_style(theme = "classic"), "ggplot2 theme")
+})
+
+test_that("the style theme is part of the cache key", {
+  expect_false(identical(
+    figkit:::style_key(fig_style()),
+    figkit:::style_key(fig_style(theme = theme_classic()))
+  ))
+  expect_identical(
+    figkit:::style_key(fig_style(theme = theme_classic())),
+    figkit:::style_key(fig_style(theme = theme_classic()))
+  )
+})

@@ -3,12 +3,14 @@
 is_gg <- function(x) ggplot2::is_ggplot(x)
 
 check_number <- function(x, arg = rlang::caller_arg(x), allow_na = FALSE,
+                         allow_null = FALSE,
                          call = rlang::caller_env()) {
+  if (allow_null && is.null(x)) return(invisible(x))
   ok <- length(x) == 1 &&
     (is.numeric(x) || (allow_na && is.logical(x) && is.na(x))) &&
     (allow_na || !is.na(x))
   if (!ok) {
-    cli::cli_abort("{.arg {arg}} must be a single number (mm).", call = call)
+    cli::cli_abort("{.arg {arg}} must be a single number.", call = call)
   }
   invisible(x)
 }

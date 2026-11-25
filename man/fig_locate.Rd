@@ -16,9 +16,10 @@ id, \code{NA} if the call has none), \code{fun}, \code{arg}, \code{value} (sourc
 \code{line2}, \code{col2} (the value's position in the file).
 }
 \description{
-Parses a figure script and finds, for every \code{add_panel()}, \code{add_image()}
-and \code{add_text()} call, the exact character range of its \code{id}, \code{x}, \code{y},
-\code{w} and \code{h} arguments. The Stage 2 canvas app uses this to rewrite single
-numbers in place, leaving comments and formatting untouched. Geometry
-should therefore be literal numbers (\code{x = 4}, not \code{x = 2 + 2}).
+Parses a figure script and finds, for every \verb{add_*()} call (panels,
+images, text, legends and shapes), the exact character range of its \code{id},
+\code{x}, \code{y}, \code{w}, \code{h}, \code{xend} and \code{yend} arguments. The Stage 2 canvas app uses
+this to rewrite single numbers in place, leaving comments and formatting
+untouched. Geometry should therefore be literal numbers (\code{x = 4}, not
+\code{x = 2 + 2}).
 }

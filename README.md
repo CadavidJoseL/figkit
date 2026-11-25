@@ -38,7 +38,10 @@ my_style <- fig_style("nature",
 fig <- figure(width = 183, height = 120, style = my_style) |>
   add_panel("panels/volcano.rds", id = "volcano", x = 4,  y = 4, w = 85, h = 55, align = "row1") |>
   add_panel("panels/umap.rds",    id = "umap",    x = 94, y = 4, w = 85, h = 55, align = "row1") |>
+  add_legend(from = "umap",       id = "legend",  x = 150, y = 64, hide = TRUE) |>
   add_image("images/cells.tif",   id = "cells",   x = 4,  y = 64, w = 60, tag = TRUE) |>
+  add_scalebar(on = "cells", id = "cells_scale", length = 50, pixel_size = 0.325) |>
+  add_arrow(id = "arrow", x = 70, y = 80, xend = 60, yend = 90) |>
   add_text("Treated", id = "lab", x = 30, y = 112, size = 7, face = "bold")
 
 fig_check(fig)                 # fonts, DPI, bounds, overlaps, colours, journal widths
@@ -52,7 +55,9 @@ fig_export(fig, "fig1.pdf")    # also .png / .tiff / .jpg (ragg) and .svg (svgli
   exactly `width` × `height` mm.
 - **Shared style without side effects.** Theme text and line sizes plus geom
   defaults (via ggplot2 4.0 `element_geom()`) are applied to copies of your
-  plots. Line widths are true mm.
+  plots. Line widths are true mm. Single elements can get their own size
+  (`text_sizes = c(legend.title = 6)`), and `theme = theme_classic` gives
+  every panel the same look (or keep each panel's own).
 - **Consistent colours.** A named colour map gives each group the same
   colour in every panel, keeping each scale's title, breaks and labels.
   Continuous scales are never replaced.
@@ -60,6 +65,10 @@ fig_export(fig, "fig1.pdf")    # also .png / .tiff / .jpg (ragg) and .svg (svgli
   you can override per panel.
 - **Alignment groups.** `align_row` / `align_col` line up plot areas across
   panels.
+- **Shared legends.** `add_legend(from = "umap", ...)` draws one panel's
+  legend once, as its own element, and removes it from the panels.
+- **Annotations.** `add_line()`, `add_arrow()`, `add_rect()`, and
+  `add_scalebar()` for images (its length follows the pixel size).
 - **Images.** Rasters and rasterised PDFs are placed at true size, with the
   effective DPI reported.
 - **Provenance.** `fig_save_panel()` records the producing script. figkit

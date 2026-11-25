@@ -14,6 +14,22 @@
 #'   titles).
 #' @param small_size Small text size in pt (axis tick labels, legend text,
 #'   strip text, captions, and default geom text).
+#' @param text_sizes Optional named numeric vector of sizes in pt for
+#'   individual theme elements, overriding `base_size`/`small_size`, for
+#'   example `c(legend.title = 6, plot.title = 8, strip.text = 7)`. Names are
+#'   ggplot2 theme element names (see [ggplot2::get_element_tree()]); a name
+#'   also covers its more specific children (`axis.text` covers
+#'   `axis.text.x.bottom`), and the most specific name wins. Use `geom` for
+#'   the default size of `geom_text()`/`geom_label()`.
+#' @param theme Optional ggplot2 theme used for the look of every panel. A
+#'   **complete** theme (such as `ggplot2::theme_classic()`, or the function
+#'   itself) replaces each panel's own theme, so all panels share the same
+#'   axis lines, grid and background; each panel's legend position and
+#'   aspect ratio are kept. A **partial** theme (such as
+#'   `theme(panel.grid = element_blank())`) is added on top of each panel's
+#'   own theme. `NULL` (the default) keeps each panel's own look. Font sizes
+#'   and line widths always come from the style. A single panel can keep its
+#'   own look with `add_panel(theme = "own")`.
 #' @param linewidth Width of theme lines (axes, ticks, grid) as a **true**
 #'   stroke width in mm (see `linewidth_units`).
 #' @param geom_linewidth Default width of data lines in true mm (defaults to
@@ -42,7 +58,8 @@
 #' @examples
 #' fig_style("nature", colours = c(WT = "grey40", KO = "#D55E00"))
 fig_style <- function(base = NULL, family = NULL, base_size = NULL,
-                      small_size = NULL, linewidth = NULL,
+                      small_size = NULL, text_sizes = NULL, theme = NULL,
+                      linewidth = NULL,
                       geom_linewidth = NULL, pointsize = NULL,
                       colours = NULL, palettes = list(), tag = NULL,
                       priority = c("style", "panel"),
@@ -80,12 +97,17 @@ fig_style <- function(base = NULL, family = NULL, base_size = NULL,
     }
   }
   check_palettes(palettes)
+  check_text_sizes(text_sizes)
+  if (is.function(theme)) theme <- theme(base_size = base_size)
+  if (!is.null(theme) && !inherits(theme, "theme")) {
+    cli::cli_abort("{.arg theme} must be a ggplot2 theme or a theme function.")
+  }
   for (v in list(base_size, small_size, linewidth, geom_linewidth)) check_number(v)
   structure(
     list(
       base = base, family = family, base_size = base_size,
-      small_size = small_size, linewidth = linewidth,
-      geom_linewidth = geom_linewidth, pointsize = pointsize,
+      small_size = small_size, text_sizes = text_sizes, theme = theme,
+      linewidth = linewidth, geom_linewidth = geom_linewidth, pointsize = pointsize,
       colours = colours, palettes = palettes, tag = tag,
       priority = priority, linewidth_units = linewidth_units,
       global_geoms = global_geoms
@@ -129,6 +151,17 @@ print.figkit_style <- function(x, ...) {
   cat(sprintf("  font: %s %g/%g pt; lines: %g mm (geoms %g mm); priority: %s\n",
               x$family, x$base_size, x$small_size, x$linewidth,
               x$geom_linewidth, x$priority))
+  if (length(x$text_sizes)) {
+    cat("  text sizes:", paste0(names(x$text_sizes), "=", x$text_sizes,
+                                 collapse = ", "), "\n")
+  }
+  if (!is.null(x$theme)) {
+    cat("  theme:", if (theme_is_complete(x$theme)) {
+      "complete (replaces panel themes)"
+    } else {
+      "partial (added to panel themes)"
+    }, "\n")
+  }
   cat(sprintf("  tags: %s, %g pt %s\n", x$tag$type, x$tag$size, x$tag$face))
   if (length(x$colours)) {
     cat("  colours:", paste0(names(x$colours), "=", x$colours, collapse = ", "),
@@ -153,7 +186,13 @@ style_root_theme <- function(style) {
     line = ggplot2::element_line(linewidth = lw),
     rect = ggplot2::element_rect(linewidth = lw),
     geom = ggplot2::element_geom(
-      family = style$family, fontsize = style$small_size, linewidth = glw,
+      family = style$family,
+      fontsize = if ("geom" %in% names(style$text_sizes)) {
+        style$text_sizes[["geom"]]
+      } else {
+        style$small_size
+      },
+      linewidth = glw,
       borderwidth = glw, pointsize = style$pointsize
     ),
     plot.tag = ggplot2::element_blank(),
@@ -186,13 +225,19 @@ style_leaf_theme <- function(p, style) {
     e <- th[[nm]]
     if (nm %in% c("text", "line", "rect", "plot.tag", "geom")) next
     if (inherits(e, "element_text") && !is.null(e$size)) {
-      size <- if (grepl(small_text_pattern, nm)) style$small_size else style$base_size
-      out[[nm]] <- ggplot2::element_text(size = size)
+      out[[nm]] <- ggplot2::element_text(size = text_size_for(nm, style))
     } else if (inherits(e, "element_line") && is_absolute(e$linewidth)) {
       out[[nm]] <- ggplot2::element_line(linewidth = lw)
     } else if (inherits(e, "element_rect") && is_absolute(e$linewidth)) {
       out[[nm]] <- ggplot2::element_rect(linewidth = lw)
     }
+  }
+  # Elements named in `text_sizes` are set even when the theme leaves their
+  # size inherited (e.g. `axis.title` in most complete themes).
+  for (nm in names(style$text_sizes)) {
+    if (nm == "geom" || !is.null(out[[nm]])) next
+    if (inherits(th[[nm]], "element_blank")) next
+    out[[nm]] <- ggplot2::element_text(size = text_size_for(nm, style))
   }
   if (!length(out)) return(ggplot2::theme())
   do.call(ggplot2::theme, out)
@@ -200,8 +245,65 @@ style_leaf_theme <- function(p, style) {
 
 is_absolute <- function(x) !is.null(x) && !inherits(x, "rel") && is.numeric(x)
 
-# Apply a style to a copy of `p`.
-apply_style <- function(p, style, priority = style$priority) {
+# Size (pt) for theme text element `nm`: the most specific matching entry of
+# `style$text_sizes`, else small_size or base_size.
+text_size_for <- function(nm, style) {
+  ts <- style$text_sizes
+  if (length(ts)) {
+    keys <- names(ts)
+    hit <- keys[nm == keys | startsWith(nm, paste0(keys, "."))]
+    if (length(hit)) return(unname(ts[[hit[which.max(nchar(hit))]]]))
+  }
+  if (grepl(small_text_pattern, nm)) style$small_size else style$base_size
+}
+
+check_text_sizes <- function(x, call = rlang::caller_env()) {
+  if (is.null(x)) return(invisible())
+  if (!is.numeric(x) || is.null(names(x)) || anyNA(x) || any(x <= 0)) {
+    cli::cli_abort(
+      "{.arg text_sizes} must be a named vector of positive sizes in pt.",
+      call = call
+    )
+  }
+  known <- c(names(ggplot2::get_element_tree()), "geom")
+  bad <- setdiff(names(x), known)
+  if (length(bad)) {
+    cli::cli_abort(
+      "Unknown theme element{?s} in {.arg text_sizes}: {.val {bad}}.",
+      call = call
+    )
+  }
+  invisible()
+}
+
+theme_is_complete <- function(th) isTRUE(attr(th, "complete"))
+
+# Panel theme settings that are layout choices rather than look. They are
+# kept when a complete style theme replaces the panel's theme.
+kept_theme_settings <- c(
+  "legend.position", "legend.direction", "legend.justification",
+  "legend.position.inside", "legend.location", "legend.box", "aspect.ratio"
+)
+
+# Give a copy of `p` the style's theme (see `fig_style(theme = )`).
+apply_style_theme <- function(p, style) {
+  th <- style$theme
+  if (is.null(th)) return(p)
+  if (!theme_is_complete(th)) return(p + th)
+  own <- ggplot_prop(p, "theme")
+  keep <- Filter(Negate(is.null), lapply(
+    stats::setNames(nm = intersect(kept_theme_settings, names(own))),
+    function(nm) own[[nm]]
+  ))
+  p <- p + th
+  if (length(keep)) p <- p + do.call(ggplot2::theme, keep)
+  p
+}
+
+# Apply a style to a copy of `p`. `theme = "own"` skips the style's theme.
+apply_style <- function(p, style, priority = style$priority,
+                        theme = "style") {
+  if (identical(theme, "style")) p <- apply_style_theme(p, style)
   root <- style_root_theme(style)
   if (identical(priority, "panel")) {
     p + root + ggplot_prop(p, "theme")
@@ -238,6 +340,7 @@ with_global_geoms <- function(style, code) {
 style_key <- function(style) {
   s <- unclass(style)
   s$global_geoms <- lapply(s$global_geoms, class)
+  if (!is.null(s$theme)) s$theme <- hashable(s$theme)
   rlang::hash(s)
 }
 

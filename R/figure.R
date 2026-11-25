@@ -90,12 +90,16 @@ append_element <- function(fig, el, call = rlang::caller_env()) {
 #' @param priority `"style"` (shared style wins) or `"panel"` (the panel's
 #'   own theme wins and the style only fills gaps). Defaults to the style's
 #'   setting.
+#' @param theme `"style"` to give this panel the style's `theme` (if it has
+#'   one, see [fig_style()]), or `"own"` to keep the panel's own look. Font
+#'   sizes and line widths still come from the style.
 #' @return The modified figure.
 #' @export
 add_panel <- function(fig, source, id, x, y, w, h, tag = NULL,
                       tag_offset = NULL,
                       align_row = NULL, align_col = NULL, align = NULL,
-                      colours = c("apply", "keep"), priority = NULL) {
+                      colours = c("apply", "keep"), priority = NULL,
+                      theme = c("style", "own")) {
   check_figure(fig)
   check_string(id)
   check_number(x)
@@ -103,6 +107,7 @@ add_panel <- function(fig, source, id, x, y, w, h, tag = NULL,
   check_number(w)
   check_number(h)
   colours <- rlang::arg_match(colours)
+  theme <- rlang::arg_match(theme)
   if (!is.null(priority)) priority <- rlang::arg_match(priority, c("style", "panel"))
   align_row <- align_row %||% align
   check_string(align_row, allow_null = TRUE)
@@ -112,6 +117,7 @@ add_panel <- function(fig, source, id, x, y, w, h, tag = NULL,
     "panel", id, x, y, w, h,
     source = source, tag = normalise_tag(tag), align_row = align_row,
     align_col = align_col, colours = colours, priority = priority,
+    theme = theme,
     tag_offset = check_offset(tag_offset)
   )
   append_element(fig, el)

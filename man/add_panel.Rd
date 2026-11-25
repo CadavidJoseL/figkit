@@ -18,7 +18,8 @@ add_panel(
   align_col = NULL,
   align = NULL,
   colours = c("apply", "keep"),
-  priority = NULL
+  priority = NULL,
+  theme = c("style", "own")
 )
 }
 \arguments{
@@ -56,6 +57,10 @@ the page; \code{align_col} aligns the left and right edges.}
 \item{priority}{\code{"style"} (shared style wins) or \code{"panel"} (the panel's
 own theme wins and the style only fills gaps). Defaults to the style's
 setting.}
+
+\item{theme}{\code{"style"} to give this panel the style's \code{theme} (if it has
+one, see \code{\link[=fig_style]{fig_style()}}), or \code{"own"} to keep the panel's own look. Font
+sizes and line widths still come from the style.}
 }
 \value{
 The modified figure.
