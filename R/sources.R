@@ -22,8 +22,13 @@ check_panel_source <- function(source, call = rlang::caller_env()) {
     }
     return(source)
   }
+  # Non-ggplot S3/S4 objects (recordedplot, grob, trellis, pheatmap, etc.):
+  # accepted and converted via ggplotify::as.ggplot() at render time.
+  if (is.object(source) && !is.atomic(source) && !is.data.frame(source)) {
+    return(source)
+  }
   cli::cli_abort(
-    "{.arg source} must be a ggplot, a path to an {.file .rds} file, or {.fn fig_target}.",
+    "{.arg source} must be a ggplot, a path to an {.file .rds} file, {.fn fig_target}, or a plot object (e.g. from {.code recordPlot()}, pheatmap, or lattice; requires {.pkg ggplotify}).",
     call = call
   )
 }
@@ -49,13 +54,20 @@ resolve_panel <- function(el) {
                 label = paste0("target:", src$name),
                 warnings = provenance_warnings(p, el$id)))
   }
+  if (!is.character(src)) {
+    return(resolve_foreign_plot(src, el$id, label = "<foreign plot>"))
+  }
   path <- src
   if (!file.exists(path)) {
     cli::cli_abort("Panel file {.file {path}} for {.val {el$id}} does not exist.")
   }
   p <- readRDS(path)
   if (!is_gg(p)) {
-    cli::cli_abort("{.file {path}} does not contain a ggplot object.")
+    info <- file.info(path)
+    res <- resolve_foreign_plot(p, el$id, label = path)
+    res$key <- list("rds_foreign", normalizePath(path, winslash = "/"),
+                    as.numeric(info$mtime), info$size)
+    return(res)
   }
   info <- file.info(path)
   list(
@@ -65,6 +77,21 @@ resolve_panel <- function(el) {
     label = path,
     warnings = provenance_warnings(p, el$id)
   )
+}
+
+# Convert a non-ggplot object to a ggplot via ggplotify::as.ggplot().
+resolve_foreign_plot <- function(x, id, label) {
+  rlang::check_installed(
+    "ggplotify",
+    reason = paste0("to use non-ggplot objects as panels (panel '", id, "')")
+  )
+  p <- tryCatch(
+    ggplotify::as.ggplot(x),
+    error = function(e) cli::cli_abort(
+      "Could not convert panel {.val {id}} to a ggplot: {conditionMessage(e)}"
+    )
+  )
+  list(plot = p, key = rlang::hash(x), label = label, warnings = character())
 }
 
 # A hash of a ggplot that ignores fields ggplot_build() mutates in place

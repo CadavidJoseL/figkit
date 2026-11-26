@@ -747,6 +747,33 @@ and appends the calls).
 These use the existing `fk_set` / `script_set_args` path; `canvas_element`
 now exposes `fit`, `colours`, and `tag_arg` (the script-level value).
 
+**Staleness notification.** `fig_app()` runs the script once before launching
+to detect stale panels (provenance check on each `.rds` file) and prints a
+warning to the R console. On first canvas load, if the checks contain stale
+warnings, a toast appears pointing to the Checks panel.
+
+**Z-order control.** "▲ Forward / ▼ Back" buttons in the single-element side
+panel swap the selected element with its neighbour in the pipe chain
+(`script_move_call()` in `script_edit.R`). Only single-line calls are
+supported; multi-line calls must be reordered in the script. The swap
+exchanges call bodies while keeping each line's trailing content (pipe
+operator, comment) in place, so pipes stay correct and comments stay with
+their call. `z_index` and `z_max` are added to the canvas element state so
+the JS knows when a button should be disabled.
+
+**Placeholder elements.** `add_placeholder(fig, id, x, y, w, h, label =
+"placeholder")` renders a dashed gray rectangle with centred text, as a
+stand-in for a panel that has not been made yet. It is movable and resizable
+on the canvas, and can be added from Add > Placeholder. Replace it with
+`add_panel()` when the data is ready.
+
+**Non-ggplot panels** (base R, pheatmap, lattice, ComplexHeatmap, grobs):
+`add_panel()` now accepts any S3/S4 object (not atomic, not a data frame) as
+its `source`, and an `.rds` file that does not contain a ggplot is handled
+the same way. At render time, `ggplotify::as.ggplot()` (Suggests) converts
+the object; if `ggplotify` is not installed, a clear error is raised.
+`recordPlot()` output also goes through this path.
+
 **Not yet:** keyboard shortcuts for align/distribute, editing tag offsets
 (`tag_offset`) and scale-bar appearance (corner, inset, thickness, colour)
 from the canvas, and automated tests of the JavaScript.

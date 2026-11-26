@@ -176,6 +176,56 @@ script_delete_call <- function(file, id, object = NULL) {
   invisible(lines)
 }
 
+# Swap the add_*() call with id `id` with its neighbour in the same pipe
+# chain. `direction = "forward"` moves it one step later (higher z-order,
+# rendered on top); `direction = "back"` moves it one step earlier.
+# Only single-line calls are supported; multi-line calls must be reordered in
+# the script directly.
+script_move_call <- function(file, id, direction, object = NULL) {
+  direction <- match.arg(direction, c("forward", "back"))
+  sc <- script_calls(file, object)
+  call <- find_script_call(sc, id = id, file = file)
+  if (is.na(call$pipe_lhs)) {
+    cli::cli_abort(
+      "{.val {id}} is not part of a pipe chain; reorder it in the script directly."
+    )
+  }
+  calls <- sc$calls
+  add_calls <- calls[calls$fun != "figure" & !is.na(calls$id) &
+                       calls$top == call$top, , drop = FALSE]
+  idx <- which(add_calls$id == id)
+  if (!length(idx)) return(invisible(NULL))
+  other <- if (direction == "back") idx - 1L else idx + 1L
+  if (other < 1L || other > nrow(add_calls)) return(invisible(NULL))
+  ca <- add_calls[min(idx, other), , drop = FALSE]
+  cb <- add_calls[max(idx, other), , drop = FALSE]
+  if (ca$line1 != ca$line2 || cb$line1 != cb$line2) {
+    cli::cli_abort(
+      "Cannot reorder calls that span multiple lines from the canvas; edit the script directly."
+    )
+  }
+  text <- read_script(file)
+  lines <- text$lines
+  la <- ca$line1
+  lb <- cb$line1
+  line_a <- lines[la]
+  line_b <- lines[lb]
+  a1 <- col_to_char(line_a, ca$col1)
+  a2 <- col_to_char(line_a, ca$col2)
+  b1 <- col_to_char(line_b, cb$col1)
+  b2 <- col_to_char(line_b, cb$col2)
+  indent_a <- substr(line_a, 1, a1 - 1)
+  call_a   <- substr(line_a, a1, a2)
+  trail_a  <- substr(line_a, a2 + 1, nchar(line_a))
+  indent_b <- substr(line_b, 1, b1 - 1)
+  call_b   <- substr(line_b, b1, b2)
+  trail_b  <- substr(line_b, b2 + 1, nchar(line_b))
+  lines[la] <- paste0(indent_a, call_b, trail_a)
+  lines[lb] <- paste0(indent_b, call_a, trail_b)
+  write_script(file, lines, text)
+  invisible(lines)
+}
+
 # A fresh element id: `base`, else base_2, base_3, ...
 next_element_id <- function(base, taken) {
   base <- gsub("[^A-Za-z0-9_]+", "_", base)
@@ -222,6 +272,13 @@ new_call_code <- function(spec, id) {
       paste0("add_scalebar(on = ", q(spec$on), ", id = ", q(id),
              ", length = ", f(spec$length), ", pixel_size = ", f(spec$pixel_size),
              if (length(extras)) paste0(", ", paste(extras, collapse = ", ")),
+             ")")
+    },
+    placeholder = {
+      lbl <- spec$label %||% "placeholder"
+      paste0("add_placeholder(id = ", q(id), ", ",
+             geom(x = spec$x, y = spec$y, w = spec$w, h = spec$h),
+             if (!identical(lbl, "placeholder")) paste0(", label = ", q(lbl)),
              ")")
     },
     cli::cli_abort("Unknown element type {.val {spec$type}}.")

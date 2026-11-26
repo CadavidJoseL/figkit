@@ -85,6 +85,28 @@ test_that("script_delete_call() removes a link of the chain cleanly", {
   expect_error(figkit:::script_delete_call(h, "a"), "not part of a pipe")
 })
 
+test_that("script_move_call() swaps adjacent links in the pipe chain", {
+  f <- script(chain)
+  figkit:::script_move_call(f, "t", "forward")
+  l <- readLines(f)
+  # Trailing content (pipe, comment) stays with its original line position;
+  # only the call bodies swap.
+  expect_equal(l[3], "  add_rect(id = 'r', x = 1, y = 1, w = 2, h = 2) |>")
+  expect_equal(l[4], "  add_text('Lab', 5, 6, id = 't')  # last")
+  # Swapping back restores the original perfectly
+  figkit:::script_move_call(f, "t", "back")
+  expect_equal(readLines(f), chain)
+  # Already at top of chain: no-op
+  figkit:::script_move_call(f, "a", "back")
+  expect_equal(readLines(f), chain)
+  # Already at bottom: no-op
+  figkit:::script_move_call(f, "r", "forward")
+  expect_equal(readLines(f), chain)
+  # Not in a pipe chain: error
+  g <- script("fig <- add_text(figure(10, 10), 'a', id = 'a', x = 1, y = 1)")
+  expect_error(figkit:::script_move_call(g, "a", "forward"), "not part of a pipe")
+})
+
 test_that("new ids and new calls", {
   expect_equal(figkit:::next_element_id("umap", character()), "umap")
   expect_equal(figkit:::next_element_id("umap", c("umap", "umap_2")), "umap_3")
@@ -105,6 +127,15 @@ test_that("new ids and new calls", {
     figkit:::new_call_code(list(type = "scalebar", on = "cells", length = 10, pixel_size = 0.1,
                                 unit = "nm", corner = "topleft"), "sb"),
     "add_scalebar(on = \"cells\", id = \"sb\", length = 10, pixel_size = 0.1, unit = \"nm\", corner = \"topleft\")"
+  )
+  expect_equal(
+    figkit:::new_call_code(list(type = "placeholder", x = 5, y = 5, w = 30, h = 20), "ph"),
+    "add_placeholder(id = \"ph\", x = 5, y = 5, w = 30, h = 20)"
+  )
+  expect_equal(
+    figkit:::new_call_code(list(type = "placeholder", x = 5, y = 5, w = 30, h = 20,
+                                label = "WIP"), "ph"),
+    "add_placeholder(id = \"ph\", x = 5, y = 5, w = 30, h = 20, label = \"WIP\")"
   )
   expect_error(figkit:::new_call_code(list(type = "nope"), "x"), "Unknown")
 })

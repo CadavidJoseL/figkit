@@ -89,6 +89,7 @@ element_layer_key <- function(item, el) {
       s <- item$shape
       list(s$radius, s$gp)
     },
+    placeholder = list(el$label, el$w, el$h),
     # scale bars follow their image; key on their absolute geometry
     list(item$shape, b)
   )

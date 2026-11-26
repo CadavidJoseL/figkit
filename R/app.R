@@ -38,8 +38,31 @@
 fig_app <- function(file, object = NULL, wd = getwd(), port = NULL,
                     launch.browser = interactive()) {
   rlang::check_installed("shiny", "to run the canvas app")
+  check_stale_panels(file, object, wd)
   app <- fig_app_object(file, object = object, wd = wd)
   shiny::runApp(app, port = port, launch.browser = launch.browser)
+}
+
+# Emit a console warning before the app opens if any panel .rds files are stale.
+check_stale_panels <- function(file, object, wd) {
+  loaded <- tryCatch(
+    load_script_figure(file, object = object, wd = wd),
+    error = function(e) NULL
+  )
+  if (is.null(loaded) || !is.null(loaded$error) || is.null(loaded$fig)) return()
+  owd <- setwd(wd)
+  on.exit(setwd(owd))
+  stale <- unlist(lapply(loaded$fig$elements, function(el) {
+    if (el$type != "panel" || !is.character(el$source)) return(character())
+    if (!file.exists(el$source)) return(character())
+    p <- tryCatch(readRDS(el$source), error = function(e) NULL)
+    if (is.null(p)) return(character())
+    provenance_warnings(p, el$id)
+  }))
+  if (length(stale)) {
+    cli::cli_warn(c("One or more panels may need to be regenerated:",
+                    setNames(stale, rep("*", length(stale)))))
+  }
 }
 
 # The Shiny app object (separate from fig_app() so it can be tested).
@@ -205,7 +228,7 @@ app_server <- function(file, object, wd) {
       if (is.null(fig)) return(fail("The figure has not loaded yet."))
       base <- switch(spec$type,
         panel = , image = tools::file_path_sans_ext(basename(spec$path %||% "")),
-        text = "label", rect = "box", spec$type
+        text = "label", rect = "box", placeholder = "ph", spec$type
       )
       id <- next_element_id(base, names(fig$elements))
       code <- tryCatch(new_call_code(spec, id), error = function(e) e)
@@ -221,6 +244,11 @@ app_server <- function(file, object, wd) {
       change(function() for (id in ids) script_delete_call(file, id, rv$object))
     })
 
+    shiny::observeEvent(input$fk_move_z, {
+      m <- input$fk_move_z
+      change(function() script_move_call(file, m$id, m$direction, rv$object))
+    })
+
     shiny::observeEvent(input$fk_paste, {
       specs <- input$fk_paste$specs
       fig <- rv$fig
@@ -231,7 +259,7 @@ app_server <- function(file, object, wd) {
       for (spec in specs) {
         base <- switch(spec$type %||% "",
           panel = , image = tools::file_path_sans_ext(basename(spec$path %||% "")),
-          text = "label", rect = "box", spec$type %||% "element"
+          text = "label", rect = "box", placeholder = "ph", spec$type %||% "element"
         )
         id <- next_element_id(base, c(taken, ids))
         ids <- c(ids, id)
@@ -419,9 +447,11 @@ canvas_state <- function(fig, file, object, dir, dpi = 150, wd = getwd(),
   sc <- script_calls(file, object = object)
   loc <- sc$args[sc$args$fun != "figure", , drop = FALSE]
   chk <- check_built(fig, built)
-  elements <- lapply(unname(fig$elements), function(el) {
+  n_elems <- length(fig$elements)
+  elements <- lapply(seq_along(fig$elements), function(i) {
+    el <- fig$elements[[i]]
     canvas_element(el, built$items[[el$id]], built$tags[el$id], loc,
-                   built$areas[[el$id]])
+                   built$areas[[el$id]], z_index = i, z_max = n_elems)
   })
   page_args <- sc$args[sc$args$fun == "figure", , drop = FALSE]
   page_editable <- length(unique(page_args$call)) == 1 &&
@@ -453,7 +483,7 @@ journal_guides <- function(journal) {
        max_height = if (is.na(j$max_height_mm)) NULL else j$max_height_mm)
 }
 
-canvas_element <- function(el, item, tag, loc, area = NULL) {
+canvas_element <- function(el, item, tag, loc, area = NULL, z_index = NULL, z_max = NULL) {
   rows <- loc[!is.na(loc$id) & loc$id == el$id, , drop = FALSE]
   located <- nrow(rows) > 0 && length(unique(rows$call)) == 1
   arg_state <- function(a) {
@@ -480,7 +510,7 @@ canvas_element <- function(el, item, tag, loc, area = NULL) {
   movable <- located && el$type != "scalebar" &&
     st$x == "literal" && st$y == "literal" &&
     (el$type != "line" || (st$xend == "literal" && st$yend == "literal"))
-  resizable <- located && el$type %in% c("panel", "image", "rect", "legend") &&
+  resizable <- located && el$type %in% c("panel", "image", "rect", "legend", "placeholder") &&
     st$w != "locked" && st$h != "locked"
   lock <- NULL
   if (el$type == "image") {
@@ -511,7 +541,7 @@ canvas_element <- function(el, item, tag, loc, area = NULL) {
     source = item$source %||% NULL,
     on = el$on %||% NULL, from = el$from %||% NULL,
     align_row = el$align_row %||% NULL, align_col = el$align_col %||% NULL,
-    area = area
+    area = area, z_index = z_index, z_max = z_max
   )
 }
 

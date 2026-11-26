@@ -10,12 +10,13 @@ fig_use_cache(".figcache", gitignore = FALSE)
 
 fig <- figure(width = 183, height = 120, style = my_style) |>
   add_panel("panels/scatter.rds", id = "scatter", x = 3,   y = 3,  w = 88, h = 55, align = "top") |>
-  add_panel("panels/box.rds",     id = "box",     x = 95,  y = 3,  w = 85, h = 55, align = "top") |>
-  add_panel("panels/ozone.rds",   id = "ozone",   x = 3,   y = 62, w = 110, h = 52) |>
-  add_image("images/volcano.png", id = "volcano", x = 121, y = 66, w = 59, tag = TRUE, tag_offset = c(-4, 0)) |>
+  add_panel("panels/box.rds",     id = "box",     x = 95,  y = 3,  w = 38, h = 55, align = "top") |>
+  add_panel("panels/ozone.rds",   id = "ozone",   x = 82,   y = 60, w = 74, h = 52) |>
+  add_image("images/volcano.png", id = "volcano", x = 11, y = 65, w = 59, tag = TRUE, tag_offset = c(-4, 0)) |>
   # volcano is an 87 x 61 grid of 10 m cells drawn 900 px wide: 0.967 m per pixel
   add_scalebar(on = "volcano", id = "volcano_scale", length = 200, pixel_size = 0.967, unit = "m") |>
-  add_text("Volcano (Maunga Whau)", id = "img_label", x = 150, y = 112, size = 6, face = "italic")
+  add_text("Volcano (Maunga Whau)", id = "img_label", x = 58.9, y = 107, size = 6, face = "italic") |>
+  add_arrow(id = "arrow", x = 64, y = 38.5, xend = 52, yend = 30.5)
 
 fig_check(fig, script = "fig1.R")
 fig_export(fig, "fig1.pdf")

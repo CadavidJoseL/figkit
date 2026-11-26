@@ -61,7 +61,8 @@ build_figure <- function(fig, device_type = "systemfonts") {
       legend = build_legend(el, fig, device_type),
       line = build_line(el, style),
       rect = build_rect(el, style),
-      scalebar = build_scalebar(el, style, items)
+      scalebar = build_scalebar(el, style, items),
+      placeholder = build_placeholder(el, style)
     )
     warnings <- c(warnings, item$warnings)
     items[[el$id]] <- item
@@ -162,6 +163,16 @@ element_grobs <- function(fig, built) {
     b <- item$box
     if (item$type %in% c("line", "rect", "scalebar")) {
       children[[item$id]] <- shape_grob(item, H)
+      next
+    }
+    if (item$type == "placeholder") {
+      b <- item$box
+      vp <- grid::viewport(
+        x = mm(b[["x"]]), y = mm(H - b[["y"]]), width = mm(b[["w"]]),
+        height = mm(b[["h"]]), just = c("left", "top"), clip = "on"
+      )
+      children[[item$id]] <- grid::gTree(children = grid::gList(item$grob),
+                                         vp = vp, name = item$id)
       next
     }
     if (item$type == "text") {

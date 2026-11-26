@@ -142,6 +142,7 @@
         { label: "Arrow", run: function () { addElement("arrow"); } },
         { label: "Line", run: function () { addElement("line"); } },
         { label: "Box", run: function () { addElement("rect"); } },
+        { label: "Placeholder", run: function () { addElement("placeholder"); } },
         { label: "Scale bar…", run: function () { pickScalebar(); },
           enabled: function () { return !!(S.st && S.st.elements.some(function (e) { return e.type === "image"; })); } },
         { label: "Legend of selected panel", run: function () { addElement("legend"); },
@@ -198,6 +199,7 @@
       "<kbd>Del</kbd> delete, <kbd>Ctrl</kbd>+<kbd>A</kbd> select all, <kbd>Esc</kbd> deselect.<br>" +
       "<kbd>Ctrl</kbd>+<kbd>C</kbd> copy, <kbd>Ctrl</kbd>+<kbd>V</kbd> paste.<br>" +
       "<kbd>Ctrl</kbd>+<kbd>Z</kbd> undo, <kbd>Ctrl</kbd>+<kbd>Y</kbd> redo.<br>" +
+      "▲ Forward / ▼ Back: change z-order (which element is on top).<br>" +
       "Drag the page's corner to resize it. Every change is written to the script; exported files update when you press Export.";
     return d;
   }
@@ -379,8 +381,9 @@
       spec.x = cx; spec.y = cy; spec.label = "Text";
     } else if (type === "line" || type === "arrow") {
       spec.x = cx - 10; spec.y = cy; spec.xend = cx + 10; spec.yend = cy;
-    } else if (type === "rect") {
+    } else if (type === "rect" || type === "placeholder") {
       spec.x = cx - 15; spec.y = cy - 10; spec.w = 30; spec.h = 20;
+      if (type === "placeholder") spec.label = "placeholder";
     } else if (type === "legend") {
       var p = selected()[0];
       if (!p || p.type !== "panel") { toast("Select a panel first.", "info"); return; }
@@ -396,7 +399,7 @@
 
   function copySelection() {
     var els = selected().filter(function (e) {
-      if (e.type === "scalebar") return false;
+      if (e.type === "scalebar" || e.type === "legend") return false;
       if ((e.type === "panel" || e.type === "image") && !e.source) return false;
       return true;
     });
@@ -421,6 +424,7 @@
       if (e.type === "panel" || e.type === "image") spec.path = e.source;
       if (e.type === "text") spec.label = e.label || "Text";
       if (e.type === "legend") spec.from = e.from;
+      if (e.type === "placeholder") spec.label = e.label || "placeholder";
       return spec;
     });
     busy(true);
@@ -685,7 +689,7 @@
     if (e.type === "line") return ["x", "y", "xend", "yend"];
     if (e.type === "text") return ["x", "y"];
     if (e.type === "scalebar") return [];
-    return ["x", "y", "w", "h"];
+    return ["x", "y", "w", "h"];  // panel, image, rect, legend, placeholder
   }
 
   function drawSide() {
@@ -810,6 +814,20 @@
     if (e.type === "panel") notes.push("Panels with the same align row get their plot areas' top and bottom edges lined up (columns: left and right). Turn on Plot areas to see them.");
     if (e.source) notes.push("Source: " + e.source);
     notes.forEach(function (n) { D.props.appendChild(h("div", { class: "fk-note", text: n })); });
+    if (e.deletable && e.type !== "scalebar") {
+      var canFwd = e.z_index != null && e.z_index < e.z_max;
+      var canBack = e.z_index != null && e.z_index > 1;
+      var zWrap = h("div", { class: "fk-actions" });
+      var fwdBtn = button("▲ Forward", function () { busy(true); send("fk_move_z", { id: e.id, direction: "forward" }); });
+      var backBtn = button("▼ Back", function () { busy(true); send("fk_move_z", { id: e.id, direction: "back" }); });
+      fwdBtn.disabled = !canFwd;
+      fwdBtn.title = "Bring one step forward (higher z-order, rendered on top)";
+      backBtn.disabled = !canBack;
+      backBtn.title = "Send one step back (lower z-order, rendered below)";
+      zWrap.appendChild(backBtn);
+      zWrap.appendChild(fwdBtn);
+      D.props.appendChild(zWrap);
+    }
     if (e.deletable) {
       D.props.appendChild(h("div", { class: "fk-actions" }, [button("Delete", deleteSelection, "danger")]));
     }
@@ -1327,12 +1345,22 @@
     if (!window.Shiny || !Shiny.addCustomMessageHandler) return false;
     Shiny.addCustomMessageHandler("fk_state", function (st) {
       showError(null);
+      var firstLoad = !S.st;
       if (st.select) S.sel = [st.select];
       S.sel = S.sel.filter(function (id) { return (st.elements || []).some(function (e) { return e.id === id; }); });
       if (S.op || S.nudge) { S.pending = st; busy(false); return; }
       S.st = st;
       busy(false);
       render();
+      if (firstLoad) {
+        var stale = (st.checks || []).filter(function (c) {
+          return c.severity !== "note" && c.message && c.message.toLowerCase().indexOf("stale") >= 0;
+        });
+        if (stale.length) {
+          toast(stale.length + " panel" + (stale.length !== 1 ? "s" : "") +
+                " may be stale — check the Checks panel.", "warning");
+        }
+      }
     });
     Shiny.addCustomMessageHandler("fk_error", function (m) {
       showError(m.message);

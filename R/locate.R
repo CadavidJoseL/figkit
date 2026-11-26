@@ -37,7 +37,7 @@ fig_locate <- function(file, object = NULL) {
 }
 
 add_funs <- c("add_panel", "add_image", "add_text", "add_legend", "add_line",
-              "add_arrow", "add_rect", "add_scalebar")
+              "add_arrow", "add_rect", "add_scalebar", "add_placeholder")
 
 # Every figkit call (figure() and the add_*() functions) in a script, with
 # all its arguments matched to the function's formals (by exact name, unique

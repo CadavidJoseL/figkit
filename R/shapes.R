@@ -144,6 +144,41 @@ add_scalebar <- function(fig, on, id, length, pixel_size,
   append_element(fig, el)
 }
 
+#' Add a placeholder panel
+#'
+#' Adds a gray rectangle with a label, as a stand-in for a panel that has not
+#' been created yet. Replace it with [add_panel()] when the data is ready.
+#'
+#' @inheritParams add_rect
+#' @param label Text to display in the centre.
+#' @return The modified figure.
+#' @export
+#' @examples
+#' figure(89, 60) |>
+#'   add_placeholder(id = "ph", x = 5, y = 5, w = 79, h = 50)
+add_placeholder <- function(fig, id, x, y, w, h, label = "placeholder") {
+  check_figure(fig)
+  check_string(id)
+  check_number(x); check_number(y); check_number(w); check_number(h)
+  check_string(label)
+  el <- new_fig_element("placeholder", id, x, y, w, h, label = label)
+  append_element(fig, el)
+}
+
+build_placeholder <- function(el, style) {
+  gp_rect <- grid::gpar(fill = "#e0e0e0", col = "#aaaaaa",
+                        lwd = mm_to_lwd(0.3), lty = "dashed")
+  size_pt <- max(7, min(style$base_size, el$h * 2.5))
+  gp_text <- grid::gpar(col = "#888888", fontsize = size_pt,
+                        fontfamily = style$family)
+  grob <- grid::gTree(children = grid::gList(
+    grid::rectGrob(gp = gp_rect),
+    grid::textGrob(el$label, gp = gp_text)
+  ))
+  list(type = "placeholder", id = el$id, box = el_box(el), grob = grob,
+       warnings = character())
+}
+
 shape_gp <- function(el, style, fill = NA) {
   grid::gpar(
     col = el$colour, fill = fill, lty = el$linetype,
