@@ -684,6 +684,17 @@
     grid.appendChild(h("span", { class: "k", text: label }));
     grid.appendChild(input);
   }
+  function selectInput(options, current, disabled, onchange) {
+    var sel = h("select", {});
+    options.forEach(function (opt) {
+      var o = h("option", { value: opt[0], text: opt[1] || opt[0] });
+      if (opt[0] === current) o.selected = true;
+      sel.appendChild(o);
+    });
+    if (disabled) sel.disabled = true;
+    else sel.addEventListener("change", function () { onchange(sel.value); });
+    return sel;
+  }
 
   function fieldsFor(e) {
     if (e.type === "line") return ["x", "y", "xend", "yend"];
@@ -753,6 +764,38 @@
         var n = parseFloat(v);
         if (v.trim() === "") setArgs([e.id], {}, ["size"]);
         else if (isFinite(n) && n > 0) setArgs([e.id], { size: n });
+      }));
+      row(grid, "angle (°)", textInput(e.angle == null || e.angle === 0 ? "" : e.angle, e.args.angle === "locked", "0", function (v) {
+        var n = parseFloat(v);
+        if (v.trim() === "" || n === 0) setArgs([e.id], {}, ["angle"]);
+        else if (isFinite(n)) setArgs([e.id], { angle: n });
+      }));
+      row(grid, "face", selectInput(
+        [["plain"], ["bold"], ["italic"], ["bold.italic", "bold italic"]],
+        e.face || "plain", e.args.face === "locked",
+        function (v) { if (v === "plain") setArgs([e.id], {}, ["face"]); else setArgs([e.id], { face: v }); }
+      ));
+      row(grid, "colour", textInput(e.text_colour || "black", e.args.colour === "locked", "black", function (v) {
+        v = v.trim();
+        if (!v || v === "black") setArgs([e.id], {}, ["colour"]);
+        else setArgs([e.id], { colour: v });
+      }));
+    }
+    if (e.type === "line" || e.type === "arrow") {
+      row(grid, "linewidth (mm)", textInput(e.linewidth == null ? "" : e.linewidth, e.args.linewidth === "locked", "style default", function (v) {
+        var n = parseFloat(v);
+        if (v.trim() === "") setArgs([e.id], {}, ["linewidth"]);
+        else if (isFinite(n) && n > 0) setArgs([e.id], { linewidth: n });
+      }));
+      row(grid, "linetype", selectInput(
+        [["solid"], ["dashed"], ["dotted"], ["dotdash", "dot-dash"]],
+        e.linetype || "solid", e.args.linetype === "locked",
+        function (v) { if (v === "solid") setArgs([e.id], {}, ["linetype"]); else setArgs([e.id], { linetype: v }); }
+      ));
+      row(grid, "colour", textInput(e.line_colour || "black", e.args.colour === "locked", "black", function (v) {
+        v = v.trim();
+        if (!v || v === "black") setArgs([e.id], {}, ["colour"]);
+        else setArgs([e.id], { colour: v });
       }));
     }
     if (e.type === "panel") {

@@ -495,7 +495,8 @@ canvas_element <- function(el, item, tag, loc, area = NULL, z_index = NULL, z_ma
     if (!nrow(r)) return(NULL)
     unquote(r$value[1])
   }
-  args <- c("x", "y", "w", "h", "xend", "yend", "label", "size", "align_row",
+  args <- c("x", "y", "w", "h", "xend", "yend", "label", "size", "angle",
+            "face", "colour", "linewidth", "linetype", "align_row",
             "align_col", "align", "fit", "colours", "tag")
   st <- stats::setNames(lapply(args, arg_state), args)
   b <- item$box
@@ -535,6 +536,12 @@ canvas_element <- function(el, item, tag, loc, area = NULL, z_index = NULL, z_ma
     deletable = located, args = st,
     label = if (el$type == "text") el$label else NULL,
     size = if (el$type == "text") el$size else NULL,
+    angle = if (el$type == "text") el$angle %||% 0 else NULL,
+    face = if (el$type == "text") el$face %||% "plain" else NULL,
+    text_colour = if (el$type == "text") el$colour %||% "black" else NULL,
+    linewidth = if (el$type %in% c("line", "arrow", "rect")) el$linewidth else NULL,
+    linetype = if (el$type %in% c("line", "arrow", "rect")) el$linetype %||% "solid" else NULL,
+    line_colour = if (el$type %in% c("line", "arrow", "rect")) el$colour %||% "black" else NULL,
     fit = if (el$type == "image") arg_value("fit") %||% "contain" else NULL,
     colours = if (el$type == "panel") arg_value("colours") %||% "apply" else NULL,
     tag_arg = tag_arg_val,
