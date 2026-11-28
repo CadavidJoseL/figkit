@@ -6,6 +6,7 @@
 
 library(ggplot2)
 library(figkit)
+if (requireNamespace("pheatmap", quietly = TRUE)) library(pheatmap)
 
 dir.create("panels", showWarnings = FALSE)
 dir.create("images", showWarnings = FALSE)
@@ -39,7 +40,23 @@ p_line <- ggplot(aq, aes(Day, Ozone)) +
   theme_classic()
 fig_save_panel(p_line, "panels/ozone.rds")
 
-# d: a raster image (stand-in for a micrograph), 900 x 600 px
+# d: iris trait correlation heatmap — a pheatmap object (non-ggplot).
+# figkit converts it via ggplotify::as.ggplot() at render time, so plain
+# saveRDS() is enough; fig_save_panel() is only needed for ggplots.
+if (requireNamespace("pheatmap", quietly = TRUE)) {
+  cm <- cor(iris[, 1:4])
+  colnames(cm) <- rownames(cm) <- c("PL", "PW", "SL", "SW")
+  grDevices::pdf(NULL)
+  ph <- pheatmap::pheatmap(cm, display_numbers = TRUE, number_format = "%.2f",
+                           color = hcl.colors(50, "RdBu", rev = TRUE),
+                           breaks = seq(-1, 1, length.out = 51),
+                           treeheight_row = 8, treeheight_col = 8,
+                           fontsize = 7, silent = TRUE)
+  grDevices::dev.off()
+  saveRDS(ph, "panels/heatmap.rds")
+}
+
+# e: a raster image (stand-in for a micrograph), 900 x 600 px
 ragg::agg_png("images/volcano.png", width = 900, height = 600, units = "px")
 par(mar = c(0, 0, 0, 0))
 image(datasets::volcano, col = hcl.colors(100, "Inferno"), axes = FALSE)
