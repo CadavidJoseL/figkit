@@ -45,6 +45,20 @@ test_that("blank theme elements are not revived", {
   expect_true(inherits(th$axis.text.x, "element_blank"))
 })
 
+test_that("blank root elements (theme_void, as used by ggplotify) stay blank", {
+  p <- ggplot(toy_data(), aes(x, y)) + geom_point() + theme_void()
+  for (priority in c("style", "panel")) {
+    p2 <- figkit:::apply_style(p, fig_style(), priority = priority)
+    th <- ggplot2::complete_theme(p2@theme)
+    expect_true(inherits(th$line, "element_blank"))
+    expect_true(inherits(ggplot2::calc_element("panel.grid.major", th),
+                         "element_blank"))
+  }
+  # the text root is not blank in theme_void(), so the style still sets it
+  p2 <- figkit:::apply_style(p, fig_style(family = "Arial"))
+  expect_identical(ggplot2::complete_theme(p2@theme)$text@family, "Arial")
+})
+
 test_that("geom defaults come from the theme and global defaults are untouched", {
   before <- ggplot2::GeomText$default_aes
   df <- data.frame(x = 1:2, y = 1:2, l = "a")

@@ -179,14 +179,21 @@ style_linewidth <- function(style, mm) {
 small_text_pattern <- "^(axis\\.text|legend\\.text|strip\\.text|plot\\.caption)"
 
 # Theme setting the inherited roots only: text family/size, line/rect widths,
-# geom defaults, palettes, and switching off ggplot's own tag.
-style_root_theme <- function(style) {
+# geom defaults, palettes, and switching off ggplot's own tag. Roots named in
+# `blank` (blank in the panel's own theme, e.g. `line` in theme_void() as used
+# by ggplotify::as.ggplot()) are left out, so they stay blank: replacing a
+# blank root with a real element would revive every element inheriting from
+# it (e.g. a black panel grid).
+style_root_theme <- function(style, blank = character()) {
   lw <- style_linewidth(style, style$linewidth)
   glw <- style_linewidth(style, style$geom_linewidth)
-  th <- ggplot2::theme(
+  roots <- list(
     text = ggplot2::element_text(family = style$family, size = style$base_size),
     line = ggplot2::element_line(linewidth = lw),
-    rect = ggplot2::element_rect(linewidth = lw),
+    rect = ggplot2::element_rect(linewidth = lw)
+  )
+  roots <- roots[setdiff(names(roots), blank)]
+  th <- do.call(ggplot2::theme, roots) + ggplot2::theme(
     geom = ggplot2::element_geom(
       family = style$family,
       fontsize = if ("geom" %in% names(style$text_sizes)) {
@@ -306,12 +313,19 @@ apply_style_theme <- function(p, style) {
 apply_style <- function(p, style, priority = style$priority,
                         theme = "style") {
   if (identical(theme, "style")) p <- apply_style_theme(p, style)
-  root <- style_root_theme(style)
+  root <- style_root_theme(style, blank = blank_roots(p))
   if (identical(priority, "panel")) {
     p + root + ggplot_prop(p, "theme")
   } else {
     p + root + style_leaf_theme(p, style)
   }
+}
+
+# Root elements (`text`, `line`, `rect`) that are blank in `p`'s own theme.
+blank_roots <- function(p) {
+  own <- ggplot_prop(p, "theme")
+  Filter(function(nm) inherits(own[[nm]], "element_blank"),
+         c("text", "line", "rect"))
 }
 
 # Temporarily set defaults of extension geoms that do not follow the theme,
