@@ -9,3 +9,7 @@
 ^README\.Rmd$
 ^doc$
 ^Meta$
+^figkit\.html$
+^inst/examples/.*/\.figcache$
+^inst/examples/figure1/fig1\.(pdf|png|svg)$
+^inst/examples/figure1/(panels|images)$

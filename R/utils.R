@@ -29,6 +29,8 @@ file_ext <- function(path) tolower(tools::file_ext(path))
 # Run `code` with an off-screen measuring device open (ragg), unless a real
 # device is already active. ggplot2 measures text while building gtables, so
 # a device must exist; this avoids creating Rplots.pdf in batch runs.
+# `type` forces that device even when another is open (checks measure text
+# as export does, not on e.g. a knitr or RStudio device).
 with_measure_device <- function(code, width = 100, height = 100, type = NULL) {
   if (!is.null(type) || grDevices::dev.cur() == 1L) {
     type <- type %||% "ragg"

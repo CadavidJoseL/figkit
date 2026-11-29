@@ -16,7 +16,8 @@ fig_info <- function(fig) {
                   tags = character())
     chk <- fig_check(fig)
   } else {
-    built <- with_measure_device(build_figure(fig), fig$width, fig$height)
+    built <- with_measure_device(build_figure(fig), fig$width, fig$height,
+                                 type = "ragg")
     chk <- check_built(fig, built)
   }
   rows <- lapply(fig$elements, function(el) {

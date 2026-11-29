@@ -8,3 +8,13 @@ scripts/output/
 /doc/
 /Meta/
 /figkit.html
+
+# Claude Code local settings
+.claude/
+
+# Outputs of the example project (regenerate with panels.R / fig1.R)
+inst/examples/figure1/fig1.*
+!inst/examples/figure1/fig1.R
+inst/examples/figure1/panels/
+inst/examples/figure1/images/
+Rplots.pdf

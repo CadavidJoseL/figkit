@@ -61,7 +61,7 @@ check_stale_panels <- function(file, object, wd) {
   }))
   if (length(stale)) {
     cli::cli_warn(c("One or more panels may need to be regenerated:",
-                    setNames(stale, rep("*", length(stale)))))
+                    stats::setNames(stale, rep("*", length(stale)))))
   }
 }
 

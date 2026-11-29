@@ -265,7 +265,7 @@ new_call_code <- function(spec, id) {
                      geom(x = spec$x, y = spec$y)),
     scalebar = {
       extras <- character()
-      if (!is.null(spec$unit) && !identical(spec$unit, "µm"))
+      if (!is.null(spec$unit) && !identical(spec$unit, "\u00b5m"))
         extras <- c(extras, paste0("unit = ", q(spec$unit)))
       if (!is.null(spec$corner) && !identical(spec$corner, "bottomright"))
         extras <- c(extras, paste0("corner = ", q(spec$corner)))

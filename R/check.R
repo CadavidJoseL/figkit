@@ -26,7 +26,8 @@ fig_check <- function(fig, journal = fig$journal, script = NULL) {
       class = c("figkit_check", "data.frame")
     ))
   }
-  built <- with_measure_device(build_figure(fig), fig$width, fig$height)
+  built <- with_measure_device(build_figure(fig), fig$width, fig$height,
+                               type = "ragg")
   check_built(fig, built, journal = journal, script = script)
 }
 
