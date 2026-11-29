@@ -44,9 +44,15 @@ fig <- figure(width = 183, height = 70, style = my_style) |>
   add_text("Iris measurements", id = "title", x = 92, y = 68, size = 6,
            face = "italic")
 
+## ----placeholder, eval = FALSE------------------------------------------------
+# fig |> add_placeholder(id = "western", x = 2, y = 72, w = 80, h = 50,
+#                        label = "western blot")
+
 ## ----check--------------------------------------------------------------------
 fig_check(fig)
-fig_info(fig)[, c("id", "type", "x", "y", "w", "h", "tag")]
+info <- fig_info(fig)[, c("id", "type", "x", "y", "w", "h", "tag")]
+info[c("x", "y", "w", "h")] <- round(info[c("x", "y", "w", "h")], 1)
+info
 
 ## ----export, out.width = "100%"-----------------------------------------------
 png <- fig_export(fig, file.path(dir, "fig1.png"), dpi = 200)

@@ -109,7 +109,6 @@ fig <- figure(width = 183, height = 70, style = my_style) |>
 * `add_line()`, `add_arrow()` and `add_rect()` draw annotations in page mm.
   `add_scalebar(on = "<image id>", length, pixel_size)` puts a scale bar on
   an image; its length follows the image's pixel size.
-
 * Panel tags (`a`, `b`, … for the Nature style) are assigned in reading
   order. Give `tag = "c"` for a literal tag or `tag = FALSE` for none.
 * `align = "row1"` puts both panels in an alignment group. Their plot areas'
@@ -122,11 +121,31 @@ fig <- figure(width = 183, height = 70, style = my_style) |>
   (fill the box, crop the edges) or `"stretch"` (which `fig_check()` flags).
   `crop`, `page` (multi-page TIFFs) and `tag_colour` help with micrographs.
 
+### Non-ggplot panels and placeholders
+
+`add_panel()` also takes plots that are not ggplots, such as a `pheatmap`
+object, a `recordPlot()` recording, a lattice plot or a grid grob, either
+directly or saved with `saveRDS()`. figkit converts them with
+`ggplotify::as.ggplot()` (install ggplotify). The style sets their fonts
+only where the plot uses ggplot2 themes, so set font sizes in the plotting
+call itself (for example `pheatmap(..., fontsize = 7)`).
+
+When a panel does not exist yet, reserve its space with a grey box:
+
+```{r placeholder, eval = FALSE}
+fig |> add_placeholder(id = "western", x = 2, y = 72, w = 80, h = 50,
+                       label = "western blot")
+```
+
+Swap it for `add_panel()` once the plot is ready.
+
 ## 4. Check and export
 
 ```{r check}
 fig_check(fig)
-fig_info(fig)[, c("id", "type", "x", "y", "w", "h", "tag")]
+info <- fig_info(fig)[, c("id", "type", "x", "y", "w", "h", "tag")]
+info[c("x", "y", "w", "h")] <- round(info[c("x", "y", "w", "h")], 1)
+info
 ```
 
 ```{r export, out.width = "100%"}
@@ -154,8 +173,11 @@ opens an interactive canvas (a Shiny app). On it you can:
 * select several (Shift-click, or drag a box on the page) and move, align or
   distribute them, or line up their plot areas as a row or a column (this
   writes `align_row` / `align_col`);
-* add panels (`.rds` files), images, text, arrows, lines, boxes and a
-  panel's legend from the **Add** menu, and delete elements;
+* add panels (`.rds` files), images, text, arrows, lines, boxes,
+  placeholders and a panel's legend from the **Add** menu, and delete
+  elements;
+* edit a text's angle, face and colour, or a line's width, type and
+  colour, and move an element forward or back in the drawing order;
 * resize the page by dragging its corner, and show the journal's column
   widths and a margin as guides;
 * press **Export** to run the script's own `fig_export()` calls, or export
@@ -164,7 +186,8 @@ opens an interactive canvas (a Shiny app). On it you can:
 Each edit rewrites only the text it must in `fig1.R` (one number, one
 argument, or one `add_*()` call), so comments and formatting stay as they
 are, and the figure is redrawn from the script. Edits in your editor show
-up on the canvas too. `fig_export()` calls in the script do nothing while
+up on the canvas too. If a panel's producing script changed since its
+`.rds` was saved, the app says so when it opens (details in **Checks**). `fig_export()` calls in the script do nothing while
 the app re-runs it after an edit, so your exported files only change when
 you press Export or run the script yourself.
 

@@ -6,16 +6,17 @@ exact physical sizing, in plain and reproducible R scripts.
 A figure is an R script that places each element in **millimetres from the
 top-left corner**. Each element is one call with literal numbers and a
 stable `id`. Panels are your own ggplot objects (saved `.rds` files,
-in-memory plots, or `targets` results). figkit redraws them at their exact
+in-memory plots, or `targets` results), or other plots such as pheatmap
+via ggplotify. figkit redraws them at their exact
 final size, so **a 7 pt font stays 7 pt and a 0.25 mm line stays 0.25 mm**
 however a panel is resized.
 
 figkit is inspired by [Fignimble](https://github.com/pachterlab/Fignimble)
 (Python/matplotlib).
 
-> **Status:** the code engine and the interactive canvas (`fig_app()`).
-> The canvas has per-element PNG layers, add/delete, multi-select, align,
-> page resize, guides and export. See `DESIGN.md`.
+> **Status:** early development (0.0.0.9000). The code engine and the
+> interactive canvas (`fig_app()`) work; feedback and bug reports are
+> welcome in the issues. Design notes are in `DESIGN.md`.
 
 ## Installation
 
@@ -61,8 +62,9 @@ opens the figure on an interactive canvas. On it you can:
   journal's column widths), nudge with the arrow keys, or type numbers;
 - select several, then move, align, distribute, or line up their plot
   areas;
-- add panels (`.rds`), images, text, arrows, lines, boxes and legends, and
-  delete elements;
+- add panels (`.rds`), images, text, arrows, lines, boxes, placeholders
+  and legends, and delete elements; edit text and line properties and the
+  drawing order;
 - resize the page, and export.
 
 Each edit rewrites only what it must in `fig1.R` (a number, an argument,
@@ -92,6 +94,10 @@ versions of the file. `fig_patch()` does the number rewriting from code.
   legend once, as its own element, and removes it from the panels.
 - **Annotations.** `add_line()`, `add_arrow()`, `add_rect()`, and
   `add_scalebar()` for images (its length follows the pixel size).
+- **Non-ggplot panels and placeholders.** pheatmap, base-graphics
+  recordings, lattice and grid plots become panels via ggplotify (install
+  it separately); `add_placeholder()` reserves space for a panel that is
+  not made yet.
 - **Images.** PNG, JPEG and TIFF (8/16-bit, multi-page with `page =`)
   keep their aspect ratio: give `w` or `h`, or both with `fit = "contain"`
   or `"cover"`. `crop =` trims pixels; `tag_colour = "white"` for dark
